@@ -2,7 +2,7 @@
 
 A care app for your Mac: cleanup, protection, performance, app removal, clutter, a disk map, backups, an assistant and a live menu bar app. It has no account, no analytics and no third-party code.
 
-Version 1.0.0 · macOS 26 or later · [MIT license](LICENSE) · [Changelog](CHANGELOG.md)
+Version 1.3.0 · macOS 26 or later · [MIT license](LICENSE) · [Changelog](CHANGELOG.md)
 
 Orbit started as a personal app and is not in the App Store. You can [download it](#download) or [build it](#build) from this source.
 
@@ -28,9 +28,15 @@ The pictures show sample data.
 
 ## Download
 
-1. Get `Orbit-1.0.0.zip` from the [releases page](https://github.com/kushal211/Orbit/releases) and open it to unpack Orbit.
+1. Get `Orbit-1.3.0.zip` from the [releases page](https://github.com/kushal211/Orbit/releases) and open it to unpack Orbit.
 2. Drag Orbit to Applications and open it. macOS blocks it the first time, because this version is signed but not notarized by Apple.
-3. Open System Settings, Privacy & Security, scroll down to the message about Orbit and choose Open Anyway. You need to do this once per version.
+3. Open System Settings, Privacy & Security, scroll down to the message about Orbit and choose Open Anyway. You need to do this once for a version that you download yourself.
+
+### Updates
+
+From version 1.3.0 on, Orbit finds newer versions by itself. It looks at the releases page once a day, or when you choose Check for updates in Settings, in the Orbit menu or by a click on the version in the side menu. The daily check can be turned off in Settings, General.
+
+The window with the new version shows what changed and lets you skip that version, decide later, or download and install it. Orbit installs a download only when it is signed with the same developer certificate as the copy you have, moves the old version to the Trash and opens again. A copy that you built yourself without a certificate opens the download page instead.
 
 If you prefer not to allow that, build Orbit yourself as described below.
 
@@ -102,25 +108,46 @@ The menu bar app runs scheduled scans while it is open. Its Deep scan tile shows
 
 To back up:
 
-1. Open Backup and tick what to save. All Home folders ticks every folder you see in Home at once; hidden folders such as Library are not part of it. All AI agents ticks every AI tool that Orbit finds; see [AI agents](#ai-agents). Other suggested items are Downloads, Documents, Desktop, provisioning profiles and keychain certificates, as far as they exist on this Mac. The file browser below them reaches every other file and folder. Untick a folder inside a ticked one to leave it out.
-2. Choose where to save. An external drive is safest.
+1. Open Backup and tick what to save. It always opens in Home, as icons or as a list, sorted by name. The checkbox ticks a folder and its name opens it; among the icons, a click beside the name ticks it too. The cards under Suggested tick a whole group:
+   - All Home folders: every folder you see in Home. Hidden folders such as Library are not part of it.
+   - AI agents: every AI tool that Orbit finds; see [AI agents](#ai-agents).
+   - Signing files: keychain certificates and provisioning profiles.
+   - Last backup: the same items as last time, also with the same files left out. It replaces what is ticked now.
+
+   Macintosh HD and connected drives have their own tabs. From Finder opens the file window of macOS, and you can drag files in. Hidden files adds what Finder hides to the same list. The disk itself, System and Users cannot be ticked as a whole; open them and tick what is inside.
+2. Choose where to save, at the top right. Change lists the folders you used before and connected drives. An external drive is safest.
 3. Look at the review, then choose Back up now.
 
-Each item becomes one archive, such as `Documents-backup-2026-12-28_14-05-10.tar.gz`. Orbit reads each archive back and compares it with your files before it calls it complete, and lists every file that was missed or changed meanwhile. Orbit remembers your choice for next time.
+Each item becomes one archive, such as `Documents-backup-2026-12-28_14-05-10.tar.gz`. Orbit reads each archive back and compares it with your files before it calls it complete, and lists every file that was missed or changed meanwhile. Orbit then unticks what was saved. What could not be saved stays ticked, and Try again reviews only that. The folder to save in is kept for next time.
+
+### Back up from Terminal
+
+In the review, choose Terminal commands. Orbit shows one plain `tar` command for each archive, such as:
+
+    tar -czvf ~/Desktop/Documents-backup-$(date +%Y-%m-%d_%H-%M-%S).tar.gz \
+      --exclude ~/Documents/Old \
+      ~/Documents
+
+Copy one, or all with Copy all, then paste it in Terminal and press Return. They leave out the same files as the review and give a new date each time, so you can run them again later without Orbit.
+
+- They do not check the archive afterwards, as Orbit does. Look for errors at the end of the output.
+- Keychain certificates are not included, and files that are only in iCloud are downloaded first.
+- Terminal needs Full Disk Access for protected folders.
+- They hold the choices of that review. After you tick something else, copy new ones.
 
 ### AI agents
 
-Orbit knows where more than 40 AI tools keep their settings, chats, skills and logins, among them Claude, ChatGPT and Codex, Gemini and Antigravity, Grok, GitHub Copilot, Cursor, Windsurf, VS Code, Perplexity, OpenCode, Qwen, Kimi, DeepSeek, Kiro, Aider, Goose, Cline, Zed, Ollama and LM Studio. It shows only the ones that have files on this Mac. Choose lists each one with its folders, so you can untick some.
+Orbit knows where more than 40 AI tools keep their settings, chats, skills and logins, among them Claude, ChatGPT and Codex, Gemini and Antigravity, Grok, GitHub Copilot, Cursor, Windsurf, VS Code, Perplexity, OpenCode, Qwen, Kimi, DeepSeek, Kiro, Aider, Goose, Cline, Zed, Ollama and LM Studio. It shows only the ones that have files on this Mac, each as its own item.
 
-A hidden folder that is not in the list is also offered when its files look like an AI tool, for example with MCP settings or with skills and sessions. The list says so.
+A hidden folder that is not in the list is also offered when its files look like an AI tool, for example with MCP settings or with skills and sessions. The item says so when the pointer rests on it.
 
 Each tool becomes its own archive. Logins in the macOS keychain are not included, and downloaded models of Ollama or LM Studio are, which can be large.
 
 ### Leaving files out
 
-Click an item under Save to, or open one in the review, to see its folders and files. Untick what you do not need. In the review, the cross takes a whole item out of the backup, with Undo. This only changes the backup; the files stay where they are. After each change Orbit looks at the files again, and Back up now waits until that is done. Orbit remembers what you left out until you untick the item.
+Choose files on a ticked item, here or in the review, shows its folders and files, also hidden ones. Untick what you do not need, or bring everything back with Include all. In the review, the cross takes a whole item out of the backup, with Undo. This only changes the backup; the files stay where they are. After each change Orbit looks at the files again, and Back up now waits until that is done. Orbit remembers what you left out until you untick the item or it is saved.
 
-To restore, open the Restore tab, choose an archive and say where it goes:
+To restore, open the Restore tab. It lists the backups in the folder you save in, newest first. Pick one, or choose or drop any other `.tar.gz` file, and say where it goes:
 
 - **Original location.** Orbit compares every file first and shows what is new, different or the same. Files that it replaces are not deleted; they move to `Orbit replaced files` in your Home folder.
 - **Another location.** Everything goes into a new folder, so nothing is replaced.
@@ -147,12 +174,13 @@ To try the app without changing anything:
 ## What uses the network
 
 - Update checks ask Apple, Homebrew and each app's own update feed.
+- The check for a newer Orbit asks api.github.com once a day, unless you turn it off, and downloads from github.com after your click. It sends nothing about you or your Mac beyond what every web request shows.
 - The speed test, only when you start it, uses speed.cloudflare.com and can transfer several hundred megabytes.
 
 ## Known limits
 
 - Protection knows a short built-in list of threats and checks signatures. It is not an antivirus and does not replace the protection in macOS.
-- Orbit shows updates and opens the download page or the App Store. It does not install them.
+- For other apps, Orbit shows updates and opens the download page or the App Store. It installs only its own.
 - Apps added under Open at Login cannot be read. A button opens that page in System Settings.
 - Copies made by the Mac file system can share space, so removing a duplicate may free less than shown. Duplicates inside code projects and files under 16 KB are not listed.
 - macOS hides the Wi-Fi name without Location access, so the panel shows "Wi-Fi".

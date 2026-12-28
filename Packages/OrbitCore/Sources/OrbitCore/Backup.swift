@@ -17,9 +17,19 @@ public struct BackupItem: Identifiable, Hashable, Sendable {
     public var isAgent = false
     /// Why it is offered, when that is not obvious.
     public var note: String?
+    /// An installed app whose icon stands for it.
+    public var iconPath: String?
     public init(id: String, title: String, symbol: String, kind: Kind, paths: [String], archiveName: String, holdsSecrets: Bool = false) {
         self.id = id; self.title = title; self.symbol = symbol; self.kind = kind; self.paths = paths; self.archiveName = archiveName; self.holdsSecrets = holdsSecrets
     }
+}
+
+/// What one backup held, to tick the same again.
+public struct BackupSelection: Codable, Equatable, Sendable {
+    public var ticked: Set<String> = [], excluded: Set<String> = [], groups: Set<String> = [], leftOut: Set<String> = []
+    public init() {}
+    /// How many archives it makes.
+    public var count: Int { var c = BackupChoices(); c.selection = self; return groups.count + c.roots.count }
 }
 
 /// What the user ticked. Kept between backups.
@@ -31,17 +41,31 @@ public struct BackupChoices: Codable, Equatable, Sendable {
     public var showsHidden = false
     /// Paths of ticked groups, or inside them, that are not backed up.
     public private(set) var leftOut: Set<String> = []
+    /// Rows in place of icons.
+    public var showsList = false
+    /// What the last backup held. Nil before the first one.
+    public var last: BackupSelection?
+    /// Folders that backups were saved in, newest first.
+    public private(set) var recentFolders: [String] = []
     public init() {}
-    private enum CodingKeys: String, CodingKey { case ticked, excluded, groups, folder, showsHidden, leftOut }
+    private enum CodingKeys: String, CodingKey { case ticked, excluded, groups, folder, showsHidden, leftOut, showsList, last, recentFolders }
     /// Choices saved by an earlier version lack the newer parts.
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         ticked = try c.decodeIfPresent(Set<String>.self, forKey: .ticked) ?? []; excluded = try c.decodeIfPresent(Set<String>.self, forKey: .excluded) ?? []
         groups = try c.decodeIfPresent(Set<String>.self, forKey: .groups) ?? []; folder = try c.decodeIfPresent(String.self, forKey: .folder)
         showsHidden = try c.decodeIfPresent(Bool.self, forKey: .showsHidden) ?? false; leftOut = try c.decodeIfPresent(Set<String>.self, forKey: .leftOut) ?? []
+        showsList = try c.decodeIfPresent(Bool.self, forKey: .showsList) ?? false; last = try c.decodeIfPresent(BackupSelection.self, forKey: .last)
+        recentFolders = try c.decodeIfPresent([String].self, forKey: .recentFolders) ?? []
     }
+    /// Only the ticks, without where to save and how to show them.
+    public var selection: BackupSelection {
+        get { var s = BackupSelection(); s.ticked = ticked; s.excluded = excluded; s.groups = groups; s.leftOut = leftOut; return s }
+        set { ticked = newValue.ticked; excluded = newValue.excluded; groups = newValue.groups; leftOut = newValue.leftOut }
+    }
+    public mutating func save(in path: String) { folder = path; recentFolders = Array(([path] + recentFolders.filter { $0 != path }).prefix(4)) }
     /// Places that are too large to be one archive. They can be opened, not ticked.
-    public static let wholePlaces: Set<String> = ["/", "/Volumes", "/System", "/dev"]
+    public static let wholePlaces: Set<String> = ["/", "/Volumes", "/System", "/Users", "/dev"]
 
     static func isInside(_ p: String, _ folder: String) -> Bool { p.hasPrefix(folder == "/" ? "/" : folder + "/") && p != folder }
     /// The nearest decision at or above a path counts.
@@ -144,6 +168,14 @@ public struct BackupPlan: Sendable, Identifiable {
         items.reduce(0) { $0 + $1.bytes } - earlier.reduce(0) { $0 + (leftOut.contains($1.path) ? $1.bytes : 0) } - (leavesOutCloudFiles ? cloudBytes : 0)
     }
     public var needsPassword: Bool { items.contains { $0.item.kind == .certificates } }
+    /// Certificates first: macOS may ask for a password, and the user is still here.
+    public var runOrder: [BackupPlanItem] { items.filter { $0.item.kind == .certificates } + items.filter { $0.item.kind != .certificates } }
+}
+
+/// One archive of a plan as a tar command.
+public struct BackupCommand: Identifiable, Hashable, Sendable {
+    public let id: String, title: String, text: String
+    public init(id: String, title: String, text: String) { self.id = id; self.title = title; self.text = text }
 }
 
 public struct BackupProgress: Hashable, Sendable {
@@ -151,6 +183,8 @@ public struct BackupProgress: Hashable, Sendable {
     public var title: String, index: Int, count: Int, step: Step
     /// Of everything, 0...1.
     public var fraction: Double, path: String?
+    /// Ids of the items that were tried and could not be saved.
+    public var failed: Set<String> = []
     public init(title: String = "", index: Int = 0, count: Int = 1, step: Step = .listing, fraction: Double = 0, path: String? = nil) {
         self.title = title; self.index = index; self.count = count; self.step = step; self.fraction = fraction; self.path = path
     }
@@ -186,6 +220,15 @@ public struct BackupReport: Sendable {
 public enum BackupEvent: Sendable { case progress(BackupProgress), finished(BackupReport) }
 
 // MARK: Restore
+
+/// A backup that Orbit or its Terminal commands made earlier.
+public struct SavedBackup: Identifiable, Hashable, Sendable {
+    public var id: String { url.path }
+    public let url: URL, name: String, date: Date, bytes: Int64?
+    /// A folder with .p12 files, which Keychain Access opens.
+    public var isCertificates: Bool
+    public init(url: URL, name: String, date: Date, bytes: Int64?, isCertificates: Bool = false) { self.url = url; self.name = name; self.date = date; self.bytes = bytes; self.isCertificates = isCertificates }
+}
 
 public struct ArchiveEntry: Hashable, Sendable {
     public enum Kind: Sendable { case file, folder, link, other }
@@ -283,9 +326,13 @@ public protocol BackupProviding: Sendable {
     func measure(_ paths: [String], excluding: [String]) async -> Int64
     /// Unfinished files that an earlier run left in the folder.
     func leftovers(in folder: URL) async -> [URL]
+    /// Finished backups directly in the folder, newest first. Nil when the folder cannot be read.
+    func savedBackups(in folder: URL) async -> [SavedBackup]?
     /// Looks at every file and changes nothing.
     func prepare(_ choices: BackupChoices) async throws -> BackupPlan
     func run(_ plan: BackupPlan, password: String?) -> AsyncStream<BackupEvent>
+    /// The same backup as tar commands for Terminal, one for each archive, without certificates.
+    func commands(_ plan: BackupPlan) async -> [BackupCommand]
 
     /// Reads the whole archive. Throws when it is damaged or unsafe.
     func inspect(_ archive: URL, progress: @escaping @Sendable (RestoreProgress) -> Void) async throws -> ArchiveInfo

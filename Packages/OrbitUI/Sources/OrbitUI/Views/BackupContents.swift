@@ -1,35 +1,6 @@
 import OrbitCore
 import SwiftUI
 
-/// One ticked item in the side panel. A click shows its files.
-struct ChosenRow: View {
-    let model: BackupModel, item: BackupModel.Chosen
-    @Environment(\.palette) private var p
-    @State private var hover = false
-    var body: some View {
-        let on = model.viewing == item.id, canOpen = model.canLookInside(item.id)
-        HStack(spacing: 4) {
-            Button { withAnimation(OrbitMotion.quick) { model.view(on ? nil : item.id) } } label: {
-                HStack(spacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(p.ink.color).lineLimit(1).truncationMode(.middle)
-                        Text(item.detail + (item.leftOut > 0 ? ", \(item.leftOut) left out" : "")).font(.system(size: 11.5)).foregroundStyle(p.dim.color).lineLimit(1).truncationMode(.middle)
-                    }
-                    Spacer(minLength: 4)
-                    if item.id != "certificates" { Text(item.bytes.map(ByteText.string) ?? "Measuring").font(OrbitFont.number(11.5, .medium)).foregroundStyle(p.dim.color).fixedSize() }
-                    if canOpen { Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold)).foregroundStyle(on ? p.ink.color : p.dim.color).opacity(on || hover ? 1 : 0.5).accessibilityHidden(true) }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).allowsHitTesting(canOpen).help(canOpen ? "Show the files in \(item.title)" : item.detail).accessibilityHint(canOpen ? "Shows its files" : "")
-            SymbolButton(symbol: "xmark", label: "Do not back up \(item.title)", size: 22) { model.remove(item) }
-        }
-        .padding(.leading, 8).padding(.trailing, 4).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? OrbitColor.button.color.opacity(p.isDark ? 0.13 : 0.26) : hover && canOpen ? p.hover : .clear))
-        .padding(.horizontal, 6).onHover { hover = $0 }
-    }
-}
-
 /// The files of one ticked item, in place of the file browser.
 struct BackupContents: View {
     let app: OrbitAppModel, model: BackupModel, item: BackupModel.Chosen
@@ -41,6 +12,7 @@ struct BackupContents: View {
                 Text("Files in \(item.title)").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(p.ink.color).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 Text(item.leftOut > 0 ? "\(item.leftOut) left out" : "Untick what you do not need").font(.system(size: 12)).foregroundStyle(p.dim.color).lineLimit(1)
+                if item.leftOut > 0 { Button("Include all") { model.includeAll(item.id) }.buttonStyle(GhostButtonStyle(compact: true)) }
             }
             .padding(.leading, 10).padding(.trailing, 14).frame(height: 44)
             Rectangle().fill(p.line).frame(height: 1)

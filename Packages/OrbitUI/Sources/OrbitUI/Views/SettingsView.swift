@@ -12,7 +12,7 @@ public struct SettingsView: View {
     private let start: Page
     public init(model: OrbitAppModel, page: Page = .general) { self.model = model; start = page }
     public var body: some View {
-        SettingsContent(model: model, page: start).frame(width: 560, height: 540).preferredColorScheme(model.settings.appearance.scheme)
+        SettingsContent(model: model, page: start).frame(width: 560, height: 670).preferredColorScheme(model.settings.appearance.scheme)
     }
 }
 
@@ -25,6 +25,7 @@ private struct SettingsContent: View {
     @State private var isPicking = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openWindow) private var openWindow
 
     init(model: OrbitAppModel, page: SettingsView.Page) {
         self.model = model; settings = model.settings; _page = State(initialValue: page); _loginOn = State(initialValue: model.loginItem?.isEnabled ?? false)
@@ -69,7 +70,23 @@ private struct SettingsContent: View {
             }
         }
         SettingsGroup(title: "About") {
-            SettingsRow(title: "Designed and developed by Kushal Panchal", detail: "Orbit " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"), symbol: "person") {
+            SettingsRow(title: "Orbit", detail: AppVersion.full() + (model.updates?.status.map { ". " + $0 } ?? ""), symbol: "info.circle") {
+                if let u = model.updates {
+                    // The window with the new version belongs to the main window.
+                    Button(u.phase == .checking ? "Checking" : u.found != nil ? "Show update" : "Check for updates") { Task { await u.checkNow(); if u.isShowing { openWindow(id: "main") } } }
+                        .buttonStyle(GhostButtonStyle(compact: true)).disabled(u.phase == .checking)
+                }
+            }
+            if model.updates != nil {
+                SettingsRow(title: "Check for updates once a day", detail: "Asks GitHub for the newest version. Nothing is installed without a click.", symbol: "arrow.triangle.2.circlepath") { Toggle("Check for updates once a day", isOn: $settings.checksForUpdates) }
+            }
+            SettingsRow(title: "Source code on GitHub", symbol: "chevron.left.forwardslash.chevron.right") {
+                Button("kushal211/Orbit") { model.visit(URL(string: "https://github.com/kushal211/Orbit")!) }.buttonStyle(GhostButtonStyle(compact: true)).help("Opens the project page in your browser")
+            }
+            SettingsRow(title: "MIT License", detail: "Copyright (c) 2026 Kushal Panchal", symbol: "doc.text") {
+                Button("Read license") { model.visit(URL(string: "https://github.com/kushal211/Orbit/blob/main/LICENSE")!) }.buttonStyle(GhostButtonStyle(compact: true)).help("Opens the full text in your browser")
+            }
+            SettingsRow(title: "Designed and developed by Kushal Panchal", symbol: "person") {
                 Button("kushalpanchal.in") { model.visit(URL(string: "https://kushalpanchal.in")!) }.buttonStyle(GhostButtonStyle(compact: true)).help("Opens the website in your browser")
             }
         }

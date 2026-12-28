@@ -22,6 +22,12 @@ enum Suggestions {
     }
     /// ".../bin/codex", or ".../claude/versions/2.1.0" as Claude Code installs itself.
     static func isTool(_ path: String, _ tool: String) -> Bool { path.hasSuffix("/" + tool) || path.contains("/\(tool)/versions/") }
+    /// The icon of an installed app that belongs to the item.
+    private static func icon(_ id: String) -> String? {
+        let apps = id == "profiles" ? ["com.apple.dt.Xcode"] : id == "certificates" ? ["com.apple.keychainaccess"] : Agent.known.first { $0.id == id }?.apps ?? []
+        return apps.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)?.path }.first
+    }
+    static func withIcons(_ items: [BackupItem]) -> [BackupItem] { items.map { var i = $0; if i.kind != .folder { i.iconPath = icon(i.id) }; return i } }
     static func existing(home: String) -> [BackupItem] {
         groups.compactMap { g -> BackupItem? in
             var g = g

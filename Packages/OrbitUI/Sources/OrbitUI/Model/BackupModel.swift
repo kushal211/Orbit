@@ -11,6 +11,10 @@ public final class BackupModel {
     public private(set) var hasLoaded = false
     /// The folders Finder shows in Home. Library is hidden there, so it is not one of them.
     public private(set) var homeFolders: [BrowserEntry] = []
+    /// Everything directly in Home, by name.
+    public private(set) var homeEntries: [BrowserEntry] = []
+    /// Paths that Finder hides in Home.
+    private var hiddenHome: Set<String> = []
     public private(set) var choices: BackupChoices { didSet { settings.backupChoices = choices } }
     /// The folder that is open in the browser, and its content. Nil when it cannot be read.
     public private(set) var folder: String
@@ -36,6 +40,8 @@ public final class BackupModel {
     public private(set) var lastRemoval: (title: String, before: BackupChoices)?
     /// The review is looked at again after a change.
     public private(set) var isUpdating = false
+    /// The reviewed backup as commands for Terminal, while they are shown.
+    public private(set) var commands: [BackupCommand]?
     /// Everything is saved and checked, and the ring closes.
     public private(set) var isFinishing = false
     static let finishTime = Duration.milliseconds(1_100)
@@ -62,18 +68,26 @@ public final class BackupModel {
     public func load(measuresAll: Bool) async {
         self.measuresAll = measuresAll
         suggestions = await provider.suggestions()
-        homeFolders = (await provider.contents(of: home, showsHidden: false) ?? []).filter { $0.isFolder && $0.lockedReason == nil }
+        let shown = await provider.contents(of: home, showsHidden: false) ?? [], all = await provider.contents(of: home, showsHidden: true) ?? [], known = Set(shown.map(\.path))
+        homeFolders = shown.filter { $0.isFolder && $0.lockedReason == nil }
+        homeEntries = all.filter { $0.lockedReason == nil }; hiddenHome = Set(all.map(\.path)).subtracting(known)
+        remember(shown + all)
+        for r in choices.roots where isFolder[r] == nil { isFolder[r] = await provider.isFolder(r) }
         hasLoaded = true
-        await open(folder)
+        // The screen always starts in Home, whatever was open before.
+        if case .picking = phase { viewing = nil }
+        await open(home)
         await findLeftovers()
     }
     public func open(_ path: String) async {
         browsing += 1; let mine = browsing
         let e = await provider.contents(of: path, showsHidden: choices.showsHidden)
         guard mine == browsing else { return }
-        folder = path; entries = e
+        folder = path; entries = e; remember(e ?? [])
         measure()
     }
+    private func remember(_ e: [BrowserEntry]) { for x in e { isFolder[x.path] = x.isFolder } }
+    public func setShowsList(_ on: Bool) { choices.showsList = on }
     public func setShowsHidden(_ on: Bool) { choices.showsHidden = on; Task { await open(folder) } }
     /// The folders from the top down to the open one.
     public var trail: [(name: String, path: String)] {
@@ -159,18 +173,16 @@ public final class BackupModel {
 
     // MARK: AI agents
 
-    /// Shows the list of agents in place of the files.
-    public var isShowingAgents = false
     public var agents: [BackupItem] { suggestions.filter(\.isAgent) }
-    /// The suggestions that have a tile of their own.
-    public var otherSuggestions: [BackupItem] { suggestions.filter { !$0.isAgent } }
-    public var agentState: ScanItem.Selection {
-        let n = agents.filter { choices.groups.contains($0.id) }.count
-        return n == 0 ? .none : n == agents.count ? .all : .some
+    /// Certificates and profiles, which sign apps.
+    public var signing: [BackupItem] { suggestions.filter { !$0.isAgent && $0.kind != .folder } }
+    public func state(_ items: [BackupItem]) -> ScanItem.Selection {
+        let n = items.filter { choices.groups.contains($0.id) }.count
+        return n == 0 ? .none : n == items.count ? .all : .some
     }
-    public func toggleAgents() {
-        let ids = agents.map(\.id)
-        if agentState == .all { ids.forEach(drop) } else { choices.groups.formUnion(ids) }
+    /// Ticks all of them, or unticks them when all are ticked.
+    public func toggle(_ items: [BackupItem]) {
+        if state(items) == .all { items.map(\.id).forEach(drop) } else { choices.groups.formUnion(items.map(\.id)) }
         edited()
     }
     /// Nil until every agent is measured.
@@ -181,6 +193,7 @@ public final class BackupModel {
 
     /// A folder with parts left out counts as ticked, so ticking all does not undo that choice.
     private func isIncluded(_ e: BrowserEntry) -> Bool { coveredBy(e.path) != nil || choices.roots.contains(e.path) || choices.state(e.path) == .all }
+    func homeStateCounts(_ e: BrowserEntry) -> Bool { isIncluded(e) }
     public var homeState: ScanItem.Selection {
         let n = homeFolders.filter(isIncluded).count
         return n == 0 ? (homeFolders.contains { choices.state($0.path) != .none } ? .some : .none) : n == homeFolders.count ? .all : .some
@@ -191,7 +204,7 @@ public final class BackupModel {
             if choices.roots.contains(home) { choices.toggle(home) }
             for e in homeFolders where coveredBy(e.path) == nil && choices.state(e.path) != .none { if choices.state(e.path) != .all { choices.toggle(e.path) }; choices.toggle(e.path) }
         } else { for e in homeFolders where !isIncluded(e) { choices.toggle(e.path) } }
-        measure()
+        edited()
     }
     /// Nil until every folder is measured.
     public var homeBytes: Int64? {
@@ -207,13 +220,111 @@ public final class BackupModel {
     public func add(_ urls: [URL]) {
         for u in urls where u.isFileURL {
             let p = u.standardizedFileURL.path
-            if BackupChoices.wholePlaces.contains(p) { problem = "\(p) cannot be backed up as a whole. Open it below and tick what is inside."; continue }
+            if BackupChoices.wholePlaces.contains(p) { problem = "\(p) cannot be backed up as a whole. Open it under its disk and tick what is inside."; continue }
             if coveredBy(p) == nil, choices.state(p) != .all { choices.toggle(p) }
+            if isFolder[p] == nil { Task { isFolder[p] = await provider.isFolder(p) } }
         }
         measure()
     }
-    public func setSaveFolder(_ u: URL) { choices.folder = u.path; problem = nil; Task { await findLeftovers() } }
+    public func setSaveFolder(_ u: URL) {
+        choices.save(in: u.path); problem = nil; Task { await findLeftovers() }
+        if case .review = phase { refresh() }
+    }
     private func findLeftovers() async { leftovers = if let f = choices.folder { await provider.leftovers(in: URL(fileURLWithPath: f)) } else { [] } }
+
+    /// Unticks everything.
+    public func clear() { choices.selection = BackupSelection(); edited() }
+
+    // MARK: The last backup
+
+    /// The names of what the last backup held, as far as it is known here. Empty before the first backup.
+    public var lastNames: [String] {
+        guard let l = choices.last else { return [] }
+        return suggestions.filter { l.groups.contains($0.id) }.map(\.title) + withLast(l).roots.map(name)
+    }
+    private func withLast(_ l: BackupSelection) -> BackupChoices { var c = BackupChoices(); c.selection = l; return c }
+    private func name(_ path: String) -> String { path == home ? "Home" : (path as NSString).lastPathComponent }
+    public var isLast: Bool { !choices.isEmpty && choices.selection == choices.last }
+    /// Ticks exactly what the last backup held, also what was left out of it.
+    public func toggleLast() {
+        guard let l = choices.last else { return }
+        choices.selection = isLast ? BackupSelection() : l; edited()
+        for r in choices.roots where isFolder[r] == nil { Task { isFolder[r] = await provider.isFolder(r) } }
+    }
+
+    // MARK: What the screen lists
+
+    /// One thing to tick, from the suggestions or the disk.
+    public struct PickRow: Identifiable, Hashable, Sendable {
+        public enum Inside: Hashable, Sendable { case choose, open }
+        /// The id of a suggestion, or a path.
+        public let id: String, title: String
+        /// Nil for a suggestion with places of its own.
+        public var path: String?, iconPath: String?, symbol = "doc", help: String, note: String?
+        public var state: ScanItem.Selection, bytes: Int64?, leftOut = 0
+        /// Choose the files of something that is ticked, or open a folder to tick only a part.
+        public var inside: Inside?
+        /// Why it cannot be ticked here.
+        public var locked: String?
+    }
+    public struct PickSection: Identifiable, Sendable { public let id: String, title: String, rows: [PickRow] }
+
+    private func row(_ e: BrowserEntry, note: String? = nil) -> PickRow {
+        let root = choices.roots.contains(e.path), cover = coveredBy(e.path)
+        var r = PickRow(id: e.path, title: name(e.path), path: e.path, iconPath: e.path, help: e.path, note: note, state: root ? .all : choices.state(e.path), bytes: root ? sizes[key(e.path)] : sizes[e.path])
+        if root { r.leftOut = choices.exclusions(under: e.path).count }
+        if let cover { r.locked = choices.partState(e.path) == .none ? "Left out of \(cover)" : "Included in \(cover)"; r.state = .none } else { r.locked = e.lockedReason }
+        if e.isFolder { r.inside = root && cover == nil ? .choose : .open }
+        return r
+    }
+    private func row(_ i: BackupItem) -> PickRow {
+        let on = choices.groups.contains(i.id)
+        return PickRow(id: i.id, title: i.title, path: nil, iconPath: i.iconPath, symbol: i.symbol, help: i.kind == .certificates ? "Certificates of the login keychain" : i.paths.map(tilde).joined(separator: "\n"), note: i.note, state: on ? .all : .none,
+                       bytes: i.kind == .certificates ? nil : sizes[i.id], leftOut: on ? choices.partsLeftOut(i.paths).count : 0, inside: i.kind == .certificates ? nil : .choose)
+    }
+    public var isAtHome: Bool { folder == home }
+    /// Home shows groups. Every other folder shows its content.
+    public var sections: [PickSection] {
+        guard isAtHome else { return entries.map { [PickSection(id: "folder", title: "", rows: $0.map { row($0) })] } ?? [] }
+        let roots = Set(choices.roots)
+        // Something hidden that is ticked stays in sight, so nothing is saved unseen.
+        let mine = homeEntries.filter { choices.showsHidden || !hiddenHome.contains($0.path) || (roots.contains($0.path) && coveredBy($0.path) == nil) }
+        let listed = Set(mine.map(\.path))
+        let other = choices.roots.filter { !listed.contains($0) && coveredBy($0) == nil }.map { p in row(BrowserEntry(path: p, name: name(p), isFolder: isFolder[p] ?? true), note: tilde(p)) }
+        return [PickSection(id: "other", title: "From other places", rows: other), PickSection(id: "home", title: "Home", rows: mine.map { row($0) }),
+                PickSection(id: "agents", title: "AI agents and signing files", rows: agents.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }.map { row($0) } + signing.map { row($0) })].filter { !$0.rows.isEmpty }
+    }
+    public func toggle(_ r: PickRow) { if r.locked == nil { flip(r); edited() } }
+    private func flip(_ r: PickRow) {
+        // What is ticked is unticked at once, also when a part of it was left out.
+        if let i = r.path == nil ? item(r.id) : nil { if choices.groups.contains(i.id) { drop(i.id) } else { choices.groups.insert(i.id) } }
+        else if choices.roots.contains(r.id) { take(r.id) } else { choices.toggle(r.id) }
+    }
+    /// A click on the name. A folder opens; everything else is ticked.
+    public func click(_ r: PickRow) { if r.path != nil, r.inside != nil { look(r) } else { toggle(r) } }
+    /// Shows the files of something that is ticked, or opens a folder.
+    public func look(_ r: PickRow) {
+        switch r.inside {
+        case .choose: if r.state == .none { toggle(r) }; view(r.id)
+        case .open: Task { await open(r.id) }
+        case nil: break
+        }
+    }
+    public func state(_ s: PickSection) -> ScanItem.Selection {
+        let r = s.rows.filter { $0.locked == nil }, n = r.filter { $0.state == .all }.count
+        return n == 0 ? .none : n == r.count ? .all : .some
+    }
+    public func canToggle(_ s: PickSection) -> Bool { s.rows.contains { $0.locked == nil } }
+    public func toggle(_ s: PickSection) {
+        let off = state(s) == .all
+        for r in s.rows where r.locked == nil && (r.state == .all) == off { flip(r) }
+        edited()
+    }
+    /// Brings back everything that was left out of an item.
+    public func includeAll(_ id: String) {
+        if isGroup(id) { choices.includeAllParts(roots(id)) } else if choices.state(id) == .some { choices.toggle(id) }
+        edited()
+    }
 
     public struct Chosen: Identifiable, Hashable, Sendable { public let id: String, title: String, detail: String, bytes: Int64?, leftOut: Int }
     /// What the backup will hold, one row for each archive.
@@ -314,10 +425,20 @@ public final class BackupModel {
             } catch { if !Task.isCancelled { back(); problem = error.localizedDescription } }
         }
     }
+    /// Certificates need Orbit, so a backup of only those has no commands.
+    public var canShowCommands: Bool { !isUpdating && plan?.items.contains { $0.item.kind != .certificates } == true }
+    public func showCommands() async {
+        guard case .review = phase, canShowCommands, let p = plan else { return }
+        let c = await provider.commands(p)
+        // The review may have changed or closed meanwhile.
+        if case .review = phase, plan?.id == p.id, !isUpdating, !c.isEmpty { commands = c }
+    }
+    public func hideCommands() { commands = nil }
     /// Back to picking, from everywhere but a run.
     public func back() {
         if isRunning { return }
-        preparing?.cancel(); plan = nil; isUpdating = false; lastRemoval = nil; opened = []; password = ""; passwordAgain = ""; phase = .picking
+        if case .done = phase { viewing = nil; Task { await open(home) } }
+        preparing?.cancel(); plan = nil; commands = nil; isUpdating = false; lastRemoval = nil; opened = []; password = ""; passwordAgain = ""; phase = .picking
         // Files may have changed since.
         measured = [:]; measure()
         Task { await findLeftovers() }
@@ -342,11 +463,33 @@ public final class BackupModel {
                 case .progress(let x): phase = .running(x)
                 case .finished(let r):
                     if r.isComplete { isFinishing = true; phase = .running(BackupProgress(index: p.items.count, count: p.items.count, step: .checking, fraction: 1)); try? await Task.sleep(for: Self.finishTime); isFinishing = false }
-                    plan = nil; phase = .done(r)
+                    untickSaved(r, p); plan = nil; phase = .done(r)
                 }
             }
             if isRunning { phase = .done(BackupReport(results: [], wasStopped: true)) }
         }
+    }
+    /// The next backup starts without what was just saved. What was not saved stays ticked, to try again.
+    private func untickSaved(_ r: BackupReport, _ p: BackupPlan) {
+        if r.wasDryRun { return }
+        let saved = Set(r.results.filter { $0.output != nil }.map(\.id))
+        if !saved.isEmpty { choices.last = choices.selection }
+        for i in p.items where saved.contains(i.id) { take(chosenID(i)) }
+        if let v = viewing, !chosen.contains(where: { $0.id == v }) { viewing = nil }
+    }
+    /// After a backup that did not save everything, what is missing can be tried again.
+    public var canRetry: Bool { if case .done(let r) = phase { !r.wasDryRun && !r.isComplete && !chosen.isEmpty } else { false } }
+    public func retry() { if canRetry { back(); prepare() } }
+
+    public enum RunState: Hashable, Sendable { case waiting, now(BackupProgress.Step), saved, failed }
+    /// Every item of the running backup, in its order.
+    public var runRows: [(item: BackupItem, state: RunState)] {
+        guard case .running(let p) = phase, let plan else { return [] }
+        return plan.runOrder.enumerated().map { n, i in (i.item, isFinishing ? .saved : n + 1 > p.index ? .waiting : n + 1 == p.index ? .now(p.step) : p.failed.contains(i.id) ? .failed : .saved) }
+    }
+    /// The item behind a result.
+    public func item(for r: BackupResult) -> BackupItem {
+        item(r.id) ?? BackupItem(id: r.id, title: r.title, symbol: "folder", kind: r.id.hasPrefix("/") ? .folder : .group, paths: [r.id], archiveName: r.title)
     }
     public func stop() { if isRunning, !isFinishing { provider.stop() } }
     public var isRunning: Bool { if case .running = phase { true } else { false } }

@@ -35,7 +35,7 @@ public final class BackupEngine: BackupProviding, @unchecked Sendable {
     // MARK: Looking
 
     public func suggestions() async -> [BackupItem] {
-        (try? await Self.work { [self] in Suggestions.existing(home: home) + (((try? certificates.names().isEmpty) ?? false) ? [] : [Suggestions.certificates(certificates.path)]) }) ?? []
+        (try? await Self.work { [self] in Suggestions.withIcons(Suggestions.existing(home: home) + (((try? certificates.names().isEmpty) ?? false) ? [] : [Suggestions.certificates(certificates.path)])) }) ?? []
     }
 
     public func contents(of folder: String, showsHidden: Bool) async -> [BrowserEntry]? {
@@ -63,6 +63,19 @@ public final class BackupEngine: BackupProviding, @unchecked Sendable {
             FileWalk.walk(found.roots, filter: .init(excluded: Set(FileWalk.excluded(excluding, links: found.links))), stop: { s.isStopped }) { total += $0.weight }
             return total
         }) ?? 0
+    }
+
+    public func savedBackups(in folder: URL) async -> [SavedBackup]? {
+        try? await Self.work {
+            try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey]).compactMap { u -> SavedBackup? in
+                guard let (name, date) = BackupNames.parts(u.lastPathComponent) else { return nil }
+                let v = try? u.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey]), isFolder = v?.isDirectory == true
+                // Certificates are saved as a folder, everything else as a file.
+                guard isFolder == (name == nil) else { return nil }
+                return SavedBackup(url: u, name: name ?? "Keychain certificates", date: date, bytes: isFolder ? nil : v?.fileSize.map(Int64.init), isCertificates: isFolder)
+            }
+            .sorted { $0.date != $1.date ? $0.date > $1.date : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
     }
 
     public func leftovers(in folder: URL) async -> [URL] {
@@ -140,6 +153,8 @@ public final class BackupEngine: BackupProviding, @unchecked Sendable {
         }.map { $0.openName ?? $0.title }
     }
 
+    public func commands(_ plan: BackupPlan) async -> [BackupCommand] { (try? await Self.work { [home] in TerminalCommand.all(plan, home: home) }) ?? [] }
+
     // MARK: Backing up
 
     public func run(_ plan: BackupPlan, password: String?) -> AsyncStream<BackupEvent> {
@@ -154,12 +169,12 @@ public final class BackupEngine: BackupProviding, @unchecked Sendable {
                 if !dryRun {
                     let total = Double(max(plan.bytes, 1)), count = plan.items.count
                     var done = 0.0
-                    // Certificates first: macOS may ask for a password, and the user is still here.
-                    for (n, i) in plan.items.sorted(by: { ($0.item.kind == .certificates ? 0 : 1) < ($1.item.kind == .certificates ? 0 : 1) }).enumerated() {
+                    for (n, i) in plan.runOrder.enumerated() {
                         if stopper.isStopped { break }
-                        let share = Double(i.bytes) / total, before = done
+                        let share = Double(i.bytes) / total, before = done, failed = Set(report.results.filter { $0.output == nil }.map(\.id))
                         let tell: @Sendable (BackupProgress.Step, Double, String?) -> Void = { s, f, path in
-                            out.yield(.progress(BackupProgress(title: i.item.title, index: n + 1, count: count, step: s, fraction: min(before + share * f, 1), path: path)))
+                            var p = BackupProgress(title: i.item.title, index: n + 1, count: count, step: s, fraction: min(before + share * f, 1), path: path); p.failed = failed
+                            out.yield(.progress(p))
                         }
                         let r = i.item.kind == .certificates ? await export(i, plan, password ?? "", tell) : await archive(i, plan, stopper, tell)
                         report.results.append(r.result)

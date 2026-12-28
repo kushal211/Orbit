@@ -25,11 +25,15 @@ struct RootContent: View {
                     Sidebar(model: model).frame(width: 208)
                     screen.padding(.horizontal, 30).padding(.top, 34).padding(.bottom, 22).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .disabled(model.review != nil).accessibilityHidden(model.review != nil).transition(.opacity)
+                .disabled(model.isCovered).accessibilityHidden(model.isCovered).transition(.opacity)
             }
             if let r = model.review {
                 Color.black.opacity(p.isDark ? 0.46 : 0.24).contentShape(Rectangle()).onTapGesture {}.transition(.opacity)
                 ReviewSheet(app: model, review: r).padding(24).transition(.scale(scale: 0.96).combined(with: .opacity))
+            }
+            if let u = model.shownUpdate, let m = model.updates {
+                Color.black.opacity(p.isDark ? 0.46 : 0.24).contentShape(Rectangle()).onTapGesture {}.transition(.opacity)
+                UpdateSheet(app: model, model: m, update: u).padding(24).transition(.scale(scale: 0.96).combined(with: .opacity))
             }
             if let t = model.toast { toast(t, p).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
@@ -38,10 +42,17 @@ struct RootContent: View {
         .frame(minWidth: 940, maxWidth: .infinity, minHeight: 620, maxHeight: .infinity)
         .ignoresSafeArea()
         .background(WindowSetup())
-        .animation(OrbitMotion.screen, value: model.section).animation(OrbitMotion.screen, value: model.review?.id)
+        .animation(OrbitMotion.screen, value: model.section).animation(OrbitMotion.screen, value: model.review?.id).animation(OrbitMotion.screen, value: model.shownUpdate?.version)
         .animation(OrbitMotion.screen, value: model.toast).animation(OrbitMotion.screen, value: onboarding).animation(.easeInOut(duration: 0.35), value: scheme)
         .transaction { if reduceMotion || isStill { $0.animation = nil } }
         .task { await model.lens.refreshVolumes(); model.refreshAccess() }
+        .task {
+            // Asks every hour whether a day has passed, so an Orbit that stays open finds updates too.
+            while !Task.isCancelled, let u = model.updates {
+                await u.checkIfDue(mayShow: model.review == nil && !model.isShowingOnboarding)
+                try? await Task.sleep(for: .seconds(3600))
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refreshAccess(); model.deepScan?.refresh(); Task { if model.section == .protection { await model.deepScan?.loadHistory() } }; Task { await model.lens.refreshVolumes() } }
         .onChange(of: model.toast) { _, t in if let t { AccessibilityNotification.Announcement(t).post() } }
     }
@@ -100,6 +111,7 @@ struct Sidebar: View {
             }
             Spacer(minLength: 12)
             if Orbit.isDryRun { Label("Test run, nothing is changed", systemImage: "testtube.2").font(.system(size: 11.5, weight: .medium)).foregroundStyle(p.accent.color).padding(.leading, 10).padding(.bottom, 8) }
+            Group { if let u = model.updates { SidebarVersion(model: u) } else { Text(AppVersion.current).font(.system(size: 11.5, weight: .medium)).foregroundStyle(p.dim.color) } }.padding(.leading, 10).padding(.bottom, 4)
             disk
         }
         .padding(.horizontal, 12).padding(.bottom, 14)
@@ -201,8 +213,12 @@ private struct WindowSetup: NSViewRepresentable {
 /// Menu commands with the app's keyboard shortcuts. Add them to the main scene with .commands { OrbitCommands(model:) }.
 public struct OrbitCommands: Commands {
     let model: OrbitAppModel
+    @Environment(\.openWindow) private var openWindow
     public init(model: OrbitAppModel) { self.model = model }
     public var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            if let u = model.updates { Button("Check for Updates…") { openWindow(id: "main"); Task { await u.checkNow() } }.disabled(u.phase == .checking || model.isCovered || model.isShowingOnboarding) }
+        }
         CommandMenu("Go") {
             ForEach(model.shownSections) { s in
                 Button(s.title) { model.select(s) }.keyboardShortcut(KeyEquivalent(s.shortcut), modifiers: .command).disabled(model.isShowingOnboarding)

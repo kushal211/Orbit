@@ -44,11 +44,14 @@ public struct Services: Sendable {
     /// The main window's model on top of the real engines. Scan results are passed on to the menu bar app.
     public static func model(store: UserDefaults? = nil) -> OrbitAppModel {
         let store = store ?? sharedStore
-        let s = Services.live(store: store)
+        let s = Services.live(store: store), deep = DeepScanService(defaults: store)
         let m = OrbitAppModel(engines: s.engines, apps: s.apps, space: s.space, startup: s.startup, remover: s.remover, assistant: OrbitAssistant(),
                               settings: OrbitSettings(store: store), loginItem: ServiceLoginItem(bundleIdentifier: OrbitApps.menuID),
-                              deepScan: DeepScanService(defaults: store), backup: BackupEngine(remover: s.remover))
+                              deepScan: deep, backup: BackupEngine(remover: s.remover), updates: AppUpdater())
         m.onReport = { [weak m] section in if let m { record(section, m, in: store) } }
+        // The menu bar app closes as well, so a scan that it runs counts too.
+        m.updates?.busyReason = { [weak m] in m?.reasonToStayOpen ?? (deep.isBusy ? "A deep scan is running. Install the update when it has finished." : nil) }
+        m.updates?.restart = { OrbitApps.restart() }
         return m
     }
 
@@ -69,6 +72,14 @@ public extension OrbitAppModel {
         open(l.section, groupID: l.groupID)
         Logger(subsystem: OrbitApps.mainID, category: "links").notice("Link to \(l.section.rawValue, privacy: .public), showing \(self.section.rawValue, privacy: .public)")
     }
+    /// Why an update has to wait. Nil when Orbit can close.
+    var reasonToStayOpen: String? {
+        if backup?.isRunning == true { return "A backup is running. Install the update when it has finished." }
+        if restore?.isRunning == true { return "A restore is running. Install the update when it has finished." }
+        return isChangingThings || deepScan?.isRunning == true ? "Orbit is still working. Install the update when it has finished." : nil
+    }
+    /// The new version is being checked or put in place.
+    var isUpdatingItself: Bool { switch updates?.phase { case .working(.checking), .working(.installing): true; default: false } }
     /// True while files are being moved or tasks run, when quitting would leave a job half done.
     var isChangingThings: Bool {
         if backup?.isRunning == true || restore?.isRunning == true || deepScan?.isCleaning == true || smartCare.phase == .working || lens.phase == .working || sections.values.contains(where: { $0.phase == .working }) { return true }

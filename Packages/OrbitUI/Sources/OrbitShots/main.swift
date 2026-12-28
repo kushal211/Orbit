@@ -25,7 +25,7 @@ struct SandboxTrasher: Trasher {
         while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(20)) }
     }
 
-    func shoot<V: View>(_ name: String, _ size: CGSize = CGSize(width: 1100, height: 720), dark: Bool, _ view: V) async {
+    func shoot<V: View>(_ name: String, _ size: CGSize = CGSize(width: 1100, height: 720), dark: Bool, _ view: V, after: (() async -> Void)? = nil) async {
         let w = NSWindow(contentRect: CGRect(origin: CGPoint(x: -9000, y: -9000), size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
@@ -33,7 +33,9 @@ struct SandboxTrasher: Trasher {
         host.sizingOptions = []
         w.contentView = host
         w.setContentSize(size)
-        for _ in 0..<4 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(70)) }
+        func settle() async { for _ in 0..<4 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(70)) } }
+        await settle()
+        if let after { await after(); await settle() }
         guard let frame = host.superview, let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { print("skipped \(name)"); return }
         frame.cacheDisplay(in: frame.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))
@@ -41,9 +43,9 @@ struct SandboxTrasher: Trasher {
         print("\(name)-\(dark ? "dark" : "light")")
     }
 
-    func scene(_ name: String, _ size: CGSize = CGSize(width: 1100, height: 720), looks: [Bool] = [true, false], _ make: () async -> OrbitAppModel) async {
+    func scene(_ name: String, _ size: CGSize = CGSize(width: 1100, height: 720), looks: [Bool] = [true, false], after: ((OrbitAppModel) async -> Void)? = nil, _ make: () async -> OrbitAppModel) async {
         if let filter, !name.contains(filter) { return }
-        for dark in looks { await shoot(name, size, dark: dark, RootView(model: await make())) }
+        for dark in looks { let m = await make(); await shoot(name, size, dark: dark, RootView(model: m), after: after.map { f in { await f(m) } }) }
     }
 
     /// A copy of a sample report whose paths really exist, in the temporary folder.
@@ -183,13 +185,19 @@ struct SandboxTrasher: Trasher {
         await scene("e0-backup-first") { await backup(ticked: false) }
         await scene("e1-backup-ticked") { await backup(hidden: true) }
         await scene("e2-backup-small", small) { await backup(access: false) }
-        await scene("e7-backup-agents") { let m = await backup(ticked: false); m.backup!.toggleAgents(); m.backup!.toggle(m.backup!.agents[4]); m.backup!.isShowingAgents = true; return m }
-        await scene("e8-backup-agents-small", small) { let m = await backup(); m.backup!.isShowingAgents = true; return m }
+        await scene("e7-backup-agents") { let m = await backup(ticked: false); m.backup!.toggle(m.backup!.agents); m.backup!.toggle(m.backup!.agents[4]); return m }
+        await scene("e8-backup-list") { let m = await backup(hidden: true); m.backup!.setShowsList(true); return m }
+        await scene("eh-backup-disk", small, after: { await $0.backup!.open("/opt") }) { let m = await backup(); m.backup!.setShowsList(true); return m }
+        await scene("ej-backup-disk-icons", after: { await $0.backup!.open("/") }) { await backup() }
+        await scene("ei-backup-last") {
+            let m = await started(FixtureBackup(report: BackupReport(results: FixtureBackup.fullPlan.items.map { BackupResult(id: $0.id, title: $0.item.title, output: FixtureBackup.drive.appendingPathComponent($0.outputName), bytes: 1) }, folder: FixtureBackup.drive)))
+            await wait { !m.backup!.isRunning }; m.backup!.back(); m.backup!.toggleLast(); m.backup!.setSaveFolder(URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/Backups")); await wait { !m.backup!.isMeasuring }; return m
+        }
         func looking(_ m: OrbitAppModel) async -> OrbitAppModel {
             let b = m.backup!; b.view("claude"); await wait { !b.parts(of: "claude").isEmpty }; await b.openPart(b.parts(of: "claude")[0].id); b.togglePart(b.parts(of: "claude")[2], of: "claude"); await wait { !b.isMeasuring }; try? await Task.sleep(for: .milliseconds(400)); return m
         }
-        await scene("e9-backup-contents") { await looking(await backup()) }
-        await scene("ea-backup-contents-small", small) { await looking(await backup()) }
+        await scene("e9-backup-contents", after: { _ = await looking($0) }) { await backup() }
+        await scene("ea-backup-contents-small", small, after: { _ = await looking($0) }) { await backup() }
         await scene("eb-backup-review-open", CGSize(width: 1100, height: 1080)) {
             var plan = FixtureBackup.fullPlan; plan.items.removeLast(); plan.items[0].excluded = [plan.items[0].item.paths[1]]; plan.earlier = []
             let m = await review(FixtureBackup(plan: plan)), b = m.backup!; b.toggleOpened("claude"); await wait { !b.parts(of: "claude").isEmpty }; b.togglePart(b.parts(of: "claude")[1], of: "claude"); await wait { !b.isUpdating }
@@ -198,6 +206,9 @@ struct SandboxTrasher: Trasher {
         await scene("ec-backup-preparing") { let m = await backup(FixtureBackup(delay: .seconds(4))); m.backup!.prepare(); return m }
         await scene("ed-backup-closing", small) { let m = await started(FixtureBackup()); await wait { m.backup!.isFinishing }; return m }
         await scene("e3-backup-review") { let m = await review(FixtureBackup()); m.backup!.toggleLeftOut(FixtureBackup.fullPlan.earlier[0]); return m }
+        await scene("ee-backup-command") { let m = await review(FixtureBackup()); await m.backup!.showCommands(); return m }
+        await scene("eg-backup-command-one") { var plan = FixtureBackup.fullPlan; plan.items = [plan.items[1]]; let m = await review(FixtureBackup(plan: plan)); await m.backup!.showCommands(); return m }
+        await scene("ef-backup-command-small", small) { let m = await review(FixtureBackup()); await m.backup!.showCommands(); return m }
         await scene("e4-backup-running") { let m = await started(FixtureBackup(delay: .milliseconds(250))); await wait { m.backup!.isRunning }; try? await Task.sleep(for: .milliseconds(300)); return m }
         await scene("e5-backup-done") { let m = await started(FixtureBackup()); await wait { !m.backup!.isRunning }; return m }
         await scene("e6-backup-mixed", small) { let m = await started(FixtureBackup(report: FixtureBackup.mixedReport)); await wait { !m.backup!.isRunning }; return m }
@@ -205,14 +216,22 @@ struct SandboxTrasher: Trasher {
         func placed(_ f: FixtureBackup = FixtureBackup()) async -> OrbitAppModel { let m = await restore(f); m.restore!.choose(FixtureBackup.drive); await wait { m.restore!.info != nil }; return m }
         func compared(_ f: FixtureBackup = FixtureBackup()) async -> OrbitAppModel { let m = await placed(f); m.restore!.pick(.original); m.restore!.compare(); await wait { m.restore!.plan != nil }; return m }
         await scene("f0-restore-choose") { await restore() }
+        await scene("f7-restore-first") { let f = FixtureBackup(); f.saved = []; return await restore(f) }
         await scene("f1-restore-place") { let m = await placed(); m.restore!.pick(.original); return m }
         await scene("f2-restore-review") { await compared() }
         await scene("f3-restore-blocked", small) { var p = FixtureBackup.fullRestorePlan; p.openApps = ["Claude"]; p.otherUser = "sam"; return await compared(FixtureBackup(restorePlan: p)) }
         await scene("f6-restore-running") { let m = await compared(FixtureBackup(delay: .milliseconds(1))); m.restore!.start(); await wait { m.restore!.isRunning }; try? await Task.sleep(for: .milliseconds(20)); return m }
         await scene("f4-restore-done") { let m = await compared(); m.restore!.start(); await wait { !m.restore!.isRunning }; return m }
         await scene("f5-restore-failed") { var r = RestoreReport(); r.restored = 3; r.failures = [ActionFailure(name: "~/.agents/index", reason: "A folder is there now, so this file was not restored.")]; let m = await compared(FixtureBackup(restoreReport: r)); m.restore!.start(); await wait { !m.restore!.isRunning }; return m }
+        func update(_ f: FixtureUpdates) async -> OrbitAppModel { let m = Fixtures.model(updates: f); await m.lens.refreshVolumes(); await m.updates!.checkNow(); return m }
+        await scene("g0-update") { await update(FixtureUpdates(found: FixtureUpdates.newer)) }
+        await scene("g1-update-later") { let m = await update(FixtureUpdates(found: FixtureUpdates.newer)); m.updates!.later(); return m }
+        await scene("g2-update-loading", small) { let m = await update(FixtureUpdates(found: FixtureUpdates.newer, delay: .seconds(9))); m.updates!.install(); try? await Task.sleep(for: .milliseconds(100)); return m }
+        await scene("g3-update-failed", small) { let m = await update(FixtureUpdates(found: FixtureUpdates.newer)); m.updates!.busyReason = { "A backup is running. Install the update when it has finished." }; m.updates!.install(); return m }
+        await scene("g4-update-blocked") { let f = FixtureUpdates(found: FixtureUpdates.newer); f.blocked = "Move Orbit to the Applications folder first. Then it can update itself."; return await update(f) }
+        await scene("g5-update-installed") { let m = await update(FixtureUpdates(found: FixtureUpdates.newer)); m.updates!.install(); await wait { m.updates!.phase == .installed }; return m }
         for page in SettingsView.Page.allCases where filter == nil || "80-settings".contains(filter!) {
-            for dark in [true, false] { let m = Fixtures.model(deep: FixtureDeepScan()); m.settings.ignoredPaths = ["/Users/Shared/Projects"]; await shoot("80-settings-\(page.rawValue)", CGSize(width: 560, height: 540), dark: dark, SettingsView(model: m, page: page)) }
+            for dark in [true, false] { let m = Fixtures.model(deep: FixtureDeepScan()); m.settings.ignoredPaths = ["/Users/Shared/Projects"]; await shoot("80-settings-\(page.rawValue)", CGSize(width: 560, height: 670), dark: dark, SettingsView(model: m, page: page)) }
         }
         try? FileManager.default.removeItem(at: temp)
     }
@@ -253,6 +272,24 @@ extension Studio {
         var ticked = false, tabs = 0
         // Bulk buttons change everything at once; a row changes one to three locations.
         while !ticked, tabs < 30 { await key("\t", 48); tabs += 1; let before = s.selectedPathCount; await key(" ", 49); ticked = (1...3).contains(abs(before - s.selectedPathCount)); if s.openGroupID == nil { break } }
+        let b = m.backup!, home = NSHomeDirectory()
+        await click(90, 380); await wait { b.hasLoaded && !b.sections.isEmpty }; await settle(1); check("sidebar opens Backup in Home", m.section == .backup && b.isAtHome)
+        let first = b.sections[0].rows[0]
+        await click(304, 443); await wait { !b.isAtHome }; await settle(0.4); check("a click on a folder name opens it", b.folder == first.id && b.chosen.isEmpty)
+        await click(290, 322); await wait { b.isAtHome }; await settle(0.5)
+        await click(304, 408); check("a click ticks a folder", b.chosen.map(\.id) == [first.id]); await settle(0.4)
+        await click(304, 476); await settle(0.5); check("Choose files shows its files", b.viewing == first.id)
+        b.view(nil); await settle(0.5); await click(304, 408); check("a second click unticks it", b.chosen.isEmpty); await settle(0.4)
+        await click(1040, 322); check("the list can be shown", b.choices.showsList); await settle(0.4)
+        await click(400, 393); await wait { !b.isAtHome }; check("a folder in the list opens too", b.folder == first.id && b.chosen.isEmpty); await settle(0.4)
+        await click(410, 322); await wait { b.folder == "/" }; check("the disk can be opened", b.folder == "/"); await settle(0.4)
+        await click(290, 322); await wait { b.folder == home }; check("and Home again", b.isAtHome)
+        let f = FixtureUpdates(found: FixtureUpdates.newer), v = Fixtures.model(updates: f), u = v.updates!
+        v.settings.checksForUpdates = false; host.rootView = RootView(model: v); await settle(1)
+        await click(50, 663); await wait { u.isShowing }; await settle(); check("a click on the version looks for updates", f.checks == 1 && u.isShowing)
+        await click(50, 114); check("the window behind is out of reach", v.section == .smartCare)
+        await click(357, 517); await settle(); check("Skip this version closes it", !u.isShowing && v.settings.skippedUpdate == "1.4.0")
+        await click(50, 663); await wait { u.isShowing }; await settle(); await click(728, 517); await wait { u.phase == .installed }; check("Download and install runs", f.installs == 1 && u.phase == .installed)
         check("tab and space toggle a row (\(tabs) tabs)", ticked && s.selectedPathCount < full)
         if let frame = host.superview, let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) { frame.cacheDisplay(in: frame.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("smoke.png")) }
         w.contentView = nil; w.close()
@@ -265,6 +302,10 @@ guard args.count > 1 else { print("Usage: OrbitShots <folder> [name filter]"); e
 for (name, real) in ["Harbor Studio": "Preview", "Filmroom": "Photo Booth", "Bandstand": "Music", "Northwind Browser": "Maps", "Game Forge Hub": "Chess", "Huddle": "Messages", "Tonearm": "Podcasts", "Paper Plane": "Mail", "Old Recorder": "VoiceMemos", "Calculator": "Calculator"] {
     OrbitIcons.preset(NSWorkspace.shared.icon(forFile: "/System/Applications/\(real).app"), for: "/Applications/\(name).app")
 }
+// Sample folders that this Mac may not have.
+for n in ["Projects", "Private", ".agents", ".claude", ".codex", ".ssh"] { OrbitIcons.preset(NSWorkspace.shared.icon(for: .folder), for: NSHomeDirectory() + "/" + n) }
+for n in ["Harbor", "Notes", "Website"] { for base in ["/", "/opt/"] { OrbitIcons.preset(NSWorkspace.shared.icon(for: .folder), for: base + n) } }
+OrbitIcons.preset(NSWorkspace.shared.icon(for: .volume), for: "/Volumes/Backup SSD")
 let nsApp = NSApplication.shared
 nsApp.setActivationPolicy(.prohibited)
 Task { @MainActor in
@@ -281,7 +322,7 @@ extension Studio {
     func menus() async -> Bool {
         var ok = true
         for (page, wanted) in [(SettingsView.Page.protection, ["Off", "Every hour", "Every day", "Every week", "Every month"]), (.menuBar, MenuBarValue.allCases.map(\.title))] {
-            let size = CGSize(width: 560, height: 540), m = Fixtures.model(deep: FixtureDeepScan())
+            let size = CGSize(width: 560, height: 670), m = Fixtures.model(deep: FixtureDeepScan())
             let w = NSWindow(contentRect: CGRect(origin: CGPoint(x: -9000, y: -9000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView(model: m, page: page)); w.orderFrontRegardless(); w.makeKey()

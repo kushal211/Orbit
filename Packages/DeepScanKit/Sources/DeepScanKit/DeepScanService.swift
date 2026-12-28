@@ -65,7 +65,7 @@ public final class DeepScanService: DeepScanning, @unchecked Sendable {
         return mutex.withLock { preview } == Preview(approval: a, scope: scope?.path)
     }
     /// True while any copy of Orbit runs the script.
-    var isBusy: Bool { RunLock.isTaken(lockFile) }
+    public var isBusy: Bool { RunLock.isTaken(lockFile) }
 
     public func run(_ mode: DeepMode) -> AsyncStream<DeepEvent> {
         let (stream, out) = AsyncStream<DeepEvent>.makeStream()

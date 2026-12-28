@@ -117,12 +117,18 @@ enum BackupNames {
     static func isOwnOutput(_ name: String) -> Bool {
         name.range(of: "^(.+-backup-\(stampPattern)(-\\d+)?\\.tar\\.gz(\\.partial)?|Keychain-\(stampPattern)(-\\d+)?(\\.partial)?)$", options: .regularExpression) != nil
     }
+    /// What a finished backup is called and when it was made. The name is nil for certificates.
+    static func parts(_ file: String) -> (name: String?, date: Date)? {
+        guard isOwnOutput(file), !isPartial(file), let r = file.range(of: stampPattern, options: [.regularExpression, .backwards]), let d = formatter.date(from: String(file[r])) else { return nil }
+        // "-backup-" or "Keychain-" stands before the date.
+        return (file.hasSuffix(".tar.gz") ? String(file[..<r.lowerBound].dropLast(8)) : nil, d)
+    }
     static func isBackup(_ name: String) -> Bool { name.hasSuffix(".tar.gz") && name.contains("-backup-") }
     static func isPartial(_ name: String) -> Bool { name.hasSuffix(".partial") && isOwnOutput(name) }
     static func stamp(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        return f.string(from: d)
+        formatter.string(from: d)
     }
+    private static var formatter: DateFormatter { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"; return f }
     /// ".agents" becomes "agents", as in the user's own commands.
     static func base(_ path: String) -> String {
         let n = (path as NSString).lastPathComponent, s = String(n.drop { $0 == "." })

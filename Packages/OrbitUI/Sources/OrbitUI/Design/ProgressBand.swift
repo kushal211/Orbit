@@ -2,6 +2,13 @@ import SwiftUI
 
 private let ringColors = (OrbitColor.segments + [OrbitColor.segments[0]]).map(\.color)
 
+/// Where the sheen on the filled part is, 0...1 of the way.
+enum Sheen {
+    /// Seconds for one round. Keep it constant: the clock value is so large that a round that depends on the progress makes the light jump at every update.
+    static let round = 2.6
+    static func position(at seconds: Double) -> Double { seconds.truncatingRemainder(dividingBy: round) / round }
+}
+
 /// The filled part of the ring while something runs. It shows more of Orbit's colors the further it gets.
 struct ProgressBand: View, Animatable {
     var fraction: Double
@@ -24,8 +31,8 @@ struct ProgressBand: View, Animatable {
             if isStill || reduceMotion { if isStill { light(0.62, end) }; tip(end, 0.9) } else {
                 // 30 frames are enough for a soft light, and a long backup should not keep the Mac busy.
                 TimelineView(.animation(minimumInterval: 1 / 30)) { t in
-                    let s = t.date.timeIntervalSinceReferenceDate, run = 1.4 + 1.6 * end
-                    ZStack { light(s.truncatingRemainder(dividingBy: run) / run, end); tip(end, 0.72 + 0.28 * sin(s * 2.6)) }
+                    let s = t.date.timeIntervalSinceReferenceDate
+                    ZStack { light(Sheen.position(at: s), end); tip(end, 0.72 + 0.28 * sin(s * 2.6)) }
                 }
             }
         }

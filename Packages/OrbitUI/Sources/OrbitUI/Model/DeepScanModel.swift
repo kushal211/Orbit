@@ -82,9 +82,9 @@ import Observation
                 switch e {
                 case .started: isWaitingForPassword = false; progress.step = "Starting"
                 case .progress(let p): progress = p
-                case .finished(let r): refresh(); show(r, fresh: true)
-                case .cancelled: phase = .idle
-                case .failed(let why): phase = .failed(why)
+                case .finished(let r): isWaitingForPassword = false; refresh(); show(r, fresh: true)
+                case .cancelled: isWaitingForPassword = false; phase = .idle
+                case .failed(let why): isWaitingForPassword = false; phase = .failed(why)
                 }
             }
             isWaitingForPassword = false; refresh(); await loadHistory()

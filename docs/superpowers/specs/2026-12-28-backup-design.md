@@ -199,6 +199,15 @@ out by Orbit's safety rules. Unpacking to a separate folder first, then moving f
 - A `.p12` is not restored here. It is opened with Keychain Access, as in the guide.
 - Quit guard, idle sleep and `ORBIT_DRY_RUN=1` work as for a backup. The Assistant cannot start a restore.
 
+## New picker (1.2.0, 2026-12-28)
+Approved by the user as a mock-up of every screen. It replaces the picker and the side panel described above.
+- The panel From this Mac, To stays on top while picking and in the review. A drive that is not connected is named as such.
+- `BackupChoices.last` keeps the ticks of the last backup with what was left out. A test run does not set it.
+- Home is one list by name, with files and, when switched on, hidden items in it (changed by the user in 1.2.1). A click on a folder's name opens it.
+- `/Users` cannot be ticked as a whole, like `/System`. A home folder in it can.
+- While it runs, a list next to the ring shows every item in the order it is saved. A restore shows its steps in the real order: unpack, move, check.
+- Restore finds earlier backups by their file name, directly in the folder to save in. Nothing is read before one is picked.
+
 ## Added after the code review (2026-12-28)
 - The review and the result name everything that is left out on purpose: another drive connected inside a chosen folder, and
   Orbit's own backups in the save folder. A ticked suggestion that no longer exists is named too.

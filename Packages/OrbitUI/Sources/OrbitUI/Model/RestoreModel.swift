@@ -25,7 +25,23 @@ public final class RestoreModel {
     /// More rows than anyone reads would only slow the list down. Search reaches the rest.
     static let shownRows = 2_000
 
+    /// Backups in the folder to save in, newest first, and the folder they were found in.
+    public private(set) var saved: [SavedBackup] = []
+    public private(set) var savedFolder: String?
+
     init(_ provider: any BackupProviding) { self.provider = provider }
+
+    /// Looks for earlier backups. Without any, the user chooses a file.
+    public func look(in folder: String?) async {
+        let found = if let folder { await provider.savedBackups(in: URL(fileURLWithPath: folder)) ?? [] } else { [SavedBackup]() }
+        if !Task.isCancelled { saved = found; savedFolder = folder }
+    }
+    /// Backups that were made in one go.
+    public var savedRuns: [(date: Date, items: [SavedBackup])] {
+        var out: [(date: Date, items: [SavedBackup])] = []
+        for s in saved { if out.last?.date == s.date { out[out.count - 1].items.append(s) } else { out.append((s.date, [s])) } }
+        return out
+    }
 
     public func choose(_ u: URL) {
         guard !isRunning else { return }

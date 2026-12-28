@@ -64,7 +64,8 @@ public final class FixtureBackup: BackupProviding, @unchecked Sendable {
     public func contents(of folder: String, showsHidden: Bool) async -> [BrowserEntry]? {
         if folder.hasSuffix("/Private") { return nil }
         let names = folder == NSHomeDirectory() ? (showsHidden ? [".agents", ".claude", ".codex", ".ssh"] : []) + ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Private", "Projects"] : ["Harbor", "Notes", "Website"]
-        return names.map { BrowserEntry(path: folder + "/" + $0, name: $0, isFolder: true) } + [BrowserEntry(path: folder + "/todo.txt", name: "todo.txt", isFolder: false)]
+        let base = folder == "/" ? "/" : folder + "/"
+        return names.map { BrowserEntry(path: base + $0, name: $0, isFolder: true) } + [BrowserEntry(path: base + "todo.txt", name: "todo.txt", isFolder: false)]
     }
     public func isFolder(_ path: String) async -> Bool { !path.hasSuffix(".json") && !path.hasSuffix(".txt") }
     public func measure(_ paths: [String], excluding: [String]) async -> Int64 {
@@ -72,6 +73,11 @@ public final class FixtureBackup: BackupProviding, @unchecked Sendable {
         return paths.reduce(0) { $0 + (known[($1 as NSString).lastPathComponent] ?? 640_000_000) } - excluding.reduce(0) { $0 + ($1.contains("Projects") ? 26_600_000_000 : 240_000_000) }
     }
     public func leftovers(in folder: URL) async -> [URL] { unfinished }
+    public var saved: [SavedBackup]? = [("Projects", "2026-12-28_12-05-31", 7_700_000_000), ("Claude", "2026-12-28_12-05-31", 1_900_000_000), ("Keychain certificates", "2026-12-28_12-05-31", nil), ("agents", "2026-12-26_15-23-51", 1_200_000), ("Projects", "2026-12-26_15-23-51", 7_600_000_000)].map { (n: String, d: String, b: Int64?) in
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        return SavedBackup(url: drive.appendingPathComponent(b == nil ? "Keychain-\(d)" : "\(n)-backup-\(d).tar.gz"), name: n, date: f.date(from: d)!, bytes: b, isCertificates: b == nil)
+    }
+    public func savedBackups(in folder: URL) async -> [SavedBackup]? { saved }
     public func prepare(_ c: BackupChoices) async throws -> BackupPlan {
         prepared.append(c)
         if delay > .zero { try await Task.sleep(for: delay) }
@@ -93,9 +99,15 @@ public final class FixtureBackup: BackupProviding, @unchecked Sendable {
     public func run(_ plan: BackupPlan, password: String?) -> AsyncStream<BackupEvent> {
         passwords.append(password); let r = report ?? Self.goodReport, d = delay
         return AsyncStream { out in Task {
-            if d > .zero { for i in 0..<40 { out.yield(.progress(BackupProgress(title: "Projects", index: 3, count: 4, step: .writing, fraction: 0.5 + Double(i) / 100, path: Self.h("Projects/Website/src/index.html")))); try? await Task.sleep(for: d) } }
+            if d > .zero { for i in 0..<40 { out.yield(.progress(BackupProgress(title: "Projects", index: 4, count: 4, step: .writing, fraction: 0.5 + Double(i) / 100, path: Self.h("Projects/Website/src/index.html")))); try? await Task.sleep(for: d) } }
             out.yield(.finished(r)); out.finish()
         } }
+    }
+    public func commands(_ plan: BackupPlan) async -> [BackupCommand] {
+        func typed(_ p: String) -> String { p.replacingOccurrences(of: NSHomeDirectory(), with: "~").replacingOccurrences(of: " ", with: "\\ ") }
+        return plan.items.filter { $0.item.kind != .certificates }.map { i in
+            BackupCommand(id: i.id, title: i.item.title, text: (["tar -czvf \(typed(plan.folder.path))/\(i.item.archiveName)-backup-$(date +%Y-%m-%d_%H-%M-%S).tar.gz"] + i.excluded.map { "--exclude " + typed($0) } + i.item.paths.map(typed)).joined(separator: " \\\n  "))
+        }
     }
     public func inspect(_ archive: URL, progress: @escaping @Sendable (RestoreProgress) -> Void) async throws -> ArchiveInfo {
         if delay > .zero { progress(RestoreProgress(step: .reading, fraction: 0.4)); try await Task.sleep(for: delay) }

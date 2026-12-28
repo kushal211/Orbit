@@ -215,6 +215,7 @@ struct SearchField: View {
 struct Segments<T: Hashable>: View {
     let options: [(value: T, title: String)]
     @Binding var selection: T
+    var symbols: [T: String] = [:], showsTitles = true
     @Namespace private var space
     @Environment(\.palette) private var p
     var body: some View {
@@ -222,11 +223,15 @@ struct Segments<T: Hashable>: View {
             ForEach(options, id: \.value) { o in
                 let on = selection == o.value
                 Button { withAnimation(OrbitMotion.quick) { selection = o.value } } label: {
-                    Text(o.title).font(.system(size: 12.5, weight: on ? .semibold : .medium)).foregroundStyle(on ? p.ink.color : p.dim.color).padding(.horizontal, 11).frame(height: 26)
+                    HStack(spacing: 6) {
+                        if let s = symbols[o.value] { Image(systemName: s).font(.system(size: 11, weight: .semibold)).accessibilityHidden(true) }
+                        if showsTitles { Text(o.title).lineLimit(1) }
+                    }
+                    .font(.system(size: 12.5, weight: on ? .semibold : .medium)).foregroundStyle(on ? p.ink.color : p.dim.color).padding(.horizontal, 11).frame(height: 26)
                         .background { if on { Capsule(style: .circular).fill(p.isDark ? p.pressed : .white).shadow(color: .black.opacity(p.isDark ? 0 : 0.12), radius: 3, y: 1).matchedGeometryEffect(id: "mark", in: space) } }
                         .contentShape([.interaction, .focusEffect], Capsule(style: .circular))
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                .buttonStyle(.plain).accessibilityLabel(o.title).help(showsTitles ? "" : o.title).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(2).background(Capsule(style: .circular).fill(p.fill)).overlay(Capsule(style: .circular).strokeBorder(p.line, lineWidth: 1)).fixedSize()

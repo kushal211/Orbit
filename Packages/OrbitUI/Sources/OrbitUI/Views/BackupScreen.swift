@@ -10,21 +10,39 @@ struct BackupScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: SectionID.backup.title, subtitle: backup.isShowingRestore ? "Bring files back from a .tar.gz archive." : SectionID.backup.subtitle) {
+            SectionHeader(title: SectionID.backup.title, subtitle: subtitle) {
                 Segments(options: [(false, "Back up"), (true, "Restore")], selection: $backup.isShowingRestore)
             }
-            if backup.isShowingRestore { RestorePane(app: app, model: restore) } else { pane }
+            if backup.isShowingRestore { RestorePane(app: app, model: restore, folder: backup.choices.folder) } else { pane }
         }
         .task { await backup.load(measuresAll: app.hasFullDiskAccess) }
     }
 
+    private var subtitle: String {
+        if backup.isShowingRestore { return "Bring files back from a backup." }
+        return switch backup.phase {
+        case .picking: "Pick what to save. Each item becomes a dated archive."
+        case .preparing: "Orbit looks at every file first."
+        case .review: backup.commands == nil ? "Check the list, then start. Nothing is written before that." : "The same backup, without Orbit."
+        case .running: "Your files are being saved."
+        case .done(let r): r.wasDryRun ? "Nothing was written." : r.isComplete ? "Your files are saved." : "Not everything is saved yet."
+        }
+    }
     @ViewBuilder private var pane: some View {
         switch backup.phase {
         case .picking: BackupPicker(app: app, model: backup)
         case .preparing: StepRing(progress: ScanProgress(step: "Looking at every file"), title: "Checking", path: nil, note: "Nothing is written yet.", stop: ("Cancel", { backup.back() }))
-        case .review: if let plan = backup.plan { BackupReview(app: app, model: backup, plan: plan) }
+        case .review: if let plan = backup.plan { if let c = backup.commands { BackupCommands(model: backup, plan: plan, commands: c) } else { BackupReview(app: app, model: backup, plan: plan) } }
         case .running(let r):
-            StepRing(progress: ScanProgress(fraction: r.fraction, step: r.title.isEmpty ? "Starting" : "\(r.title), \(r.index) of \(r.count)"), title: nil, path: backup.isFinishing ? nil : line(r), note: backup.isFinishing ? "Every archive was read back and checked." : "You can use the rest of Orbit or close the window. The backup goes on.", isFinished: backup.isFinishing, stop: ("Stop", { backup.stop() }))
+            StepRing(progress: ScanProgress(fraction: r.fraction, step: r.title.isEmpty ? "Starting" : "\(r.title), \(r.index) of \(r.count)"), title: nil, path: backup.isFinishing ? nil : line(r), note: backup.isFinishing ? "Every archive was read back and checked." : "You can use the rest of Orbit or close the window. The backup goes on.", isFinished: backup.isFinishing, stop: ("Stop", { backup.stop() }),
+                     steps: StepList(title: "Saving to \(backup.plan.map { $0.volumeName.isEmpty ? $0.folder.lastPathComponent : $0.volumeName } ?? "the folder")", rows: backup.runRows.map { i, s in
+                         switch s {
+                         case .waiting: .init(id: i.id, title: i.title, item: i, state: .waiting, note: "Waiting")
+                         case .now(let step): .init(id: i.id, title: i.title, item: i, state: .now, note: step == .checking ? "Checking" : "Saving")
+                         case .saved: .init(id: i.id, title: i.title, item: i, state: .done, note: "Saved")
+                         case .failed: .init(id: i.id, title: i.title, item: i, state: .failed, note: "Not saved")
+                         }
+                     }))
         case .done(let r): BackupDone(app: app, model: backup, report: r)
         }
     }
@@ -41,23 +59,66 @@ struct StepRing: View {
     let progress: ScanProgress, title: String?, path: String?, note: String
     var isFinished = false
     let stop: (title: String, run: () -> Void)
+    var steps: StepList?
     @Environment(\.palette) private var p
     var body: some View {
         GeometryReader { g in
+            let side = min(g.size.height - 90, g.size.width - (steps == nil ? 0 : 300), OrbitSize.ring)
             VStack(spacing: 16) {
+              HStack(spacing: 0) {
+                Spacer(minLength: 0)
                 OrbitRing(mode: .progress(progress.fraction)) {
                     if isFinished { HubMessage(symbol: "checkmark", title: "Done") }
                     else if let title { HubMessage(symbol: "magnifyingglass", title: title, detail: progress.step) { Button(stop.title, action: stop.run).buttonStyle(GhostButtonStyle(compact: true)) } }
                     else { HubProgress(progress: ScanProgress(fraction: progress.fraction ?? 0, step: progress.step), showsBytes: false) { Button(stop.title, action: stop.run).buttonStyle(GhostButtonStyle(compact: true)) } }
                 }
                 .background { if isFinished { FinishWave() } }
-                .frame(width: min(g.size.height - 90, g.size.width, OrbitSize.ring), height: min(g.size.height - 90, g.size.width, OrbitSize.ring))
+                .frame(width: side, height: side)
+                Spacer(minLength: 0)
+                if let steps { steps.frame(width: 280).frame(maxHeight: side) }
+              }
                 VStack(spacing: 4) {
                     if let path { Text(path).font(.system(size: 12.5)).foregroundStyle(p.dim.color).lineLimit(1).truncationMode(.middle).frame(maxWidth: 460) }
                     Text(note).font(OrbitFont.caption).foregroundStyle(p.dim.color)
                 }
             }
             .frame(width: g.size.width, height: g.size.height)
+        }
+    }
+}
+
+/// The steps of something that runs, next to its ring.
+struct StepList: View {
+    enum State { case waiting, now, done, failed }
+    struct Row: Identifiable { let id: String, title: String, item: BackupItem?, state: State, note: String }
+    let title: String, rows: [Row]
+    @Environment(\.palette) private var p
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ListTitle(text: title).lineLimit(1).truncationMode(.middle).padding(.horizontal, 8)
+            ViewThatFits(in: .vertical) {
+                list
+                ScrollViewReader { s in ScrollView { list }.modifier(EdgeFade()).onChange(of: rows.first { $0.state == .now }?.id, initial: true) { _, n in if let n { withAnimation(OrbitMotion.screen) { s.scrollTo(n, anchor: .center) } } } }
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 13).panel(p)
+        .accessibilityElement(children: .contain).accessibilityLabel(title)
+    }
+    private var list: some View {
+        VStack(spacing: 2) {
+            ForEach(rows) { r in
+                HStack(spacing: 9) {
+                    Image(systemName: r.state == .done ? "checkmark.circle.fill" : r.state == .failed ? "xmark.circle.fill" : r.state == .now ? "circle.dotted.circle" : "circle").font(.system(size: 15, weight: .medium)).contentTransition(.symbolEffect(.replace))
+                        .foregroundStyle(r.state == .done ? p.status(OrbitColor.good) : r.state == .failed ? p.status(OrbitColor.danger) : r.state == .now ? p.status(OrbitColor.button) : p.dim.color).frame(width: 18).accessibilityHidden(true)
+                    if let i = r.item { ItemIcon(i, size: 22) }
+                    Text(r.title).font(.system(size: 13, weight: .medium)).foregroundStyle(p.ink.color).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    Text(r.note).font(.system(size: 12)).foregroundStyle(r.state == .failed ? p.status(OrbitColor.danger) : p.dim.color).fixedSize()
+                }
+                .padding(.horizontal, 9).frame(height: 36)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(r.state == .now ? OrbitColor.button.color.opacity(p.isDark ? 0.15 : 0.2) : .clear))
+                .id(r.id).accessibilityElement(children: .combine)
+            }
         }
     }
 }
@@ -69,240 +130,65 @@ struct ListTitle: View {
     var body: some View { Text(text).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(p.dim.color).accessibilityAddTraits(.isHeader) }
 }
 
-// MARK: Picking
-
-private struct BackupPicker: View {
-    let app: OrbitAppModel
-    @Bindable var model: BackupModel
-    @Environment(\.palette) private var p
-    @State private var isTargeted = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let t = model.problem { NoticeBar(symbol: "exclamationmark.circle", text: t, tint: OrbitColor.danger, onClose: { model.problem = nil }) }
-            if let u = model.leftovers.first {
-                NoticeBar(symbol: "doc.badge.clock", text: "\(countText(model.leftovers.count, "unfinished item")) from an earlier backup or restore \(model.leftovers.count == 1 ? "is" : "are") still there: \(model.leftovers.prefix(3).map { model.tilde($0.path) }.joined(separator: ", "))", action: ("Show in Finder", { app.reveal(u) }))
-            }
-            if !app.hasFullDiskAccess { NoticeBar(symbol: "lock", text: "Full Disk Access is off, so some folders cannot be read and sizes appear only for what you tick.", action: ("Turn it on", { app.isShowingOnboarding = true })) }
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 10) {
-                    ListTitle(text: "Suggested")
-                    VStack(spacing: 6) {
-                        if !model.homeFolders.isEmpty {
-                            let names = model.homeFolders.map(\.name).joined(separator: ", ")
-                            WideTile(title: "All Home folders", symbol: "house", names: names, help: names + "\n\nHidden folders such as Library, and files directly in Home, are not included. Tick those below.", state: model.homeState, bytes: model.homeBytes) { model.toggleHome() }
-                        }
-                        if !model.agents.isEmpty {
-                            let names = model.agents.map(\.title).joined(separator: ", ")
-                            WideTile(title: "All AI agents", symbol: "sparkles", names: names, help: names, state: model.agentState, bytes: model.agentBytes, more: (model.isShowingAgents && model.viewing == nil ? "Show files" : "Choose", { if model.viewing != nil { model.view(nil); model.isShowingAgents = true } else { model.isShowingAgents.toggle() } })) { model.toggleAgents() }
-                        }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible())], spacing: 6) { ForEach(model.otherSuggestions) { SuggestionTile(model: model, item: $0) } }
-                    }
-                    if let c = model.chosen.first(where: { $0.id == model.viewing }) { BackupContents(app: app, model: model, item: c) } else if model.isShowingAgents { agents } else { browser }
-                }
-                side.frame(width: 268)
-            }
-        }
-    }
-
-    private var agents: some View {
-        VStack(spacing: 0) {
-            HStack { Text("AI agents on this Mac").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(p.ink.color).accessibilityAddTraits(.isHeader); Spacer(); Text(countText(model.agents.count, "tool") + " found").font(.system(size: 12)).foregroundStyle(p.dim.color) }
-                .padding(.horizontal, 14).frame(height: 44)
-            Rectangle().fill(p.line).frame(height: 1)
-            AgentList(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).panel(p)
-    }
-    private var browser: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                ForEach(Array(model.trail.enumerated()), id: \.element.path) { n, t in
-                    if n > 0 { Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(p.dim.color).accessibilityHidden(true) }
-                    Button { Task { await model.open(t.path) } } label: { Text(t.name).font(.system(size: 12.5, weight: n == model.trail.count - 1 ? .semibold : .medium)).foregroundStyle(n == model.trail.count - 1 ? p.ink.color : p.dim.color).lineLimit(1).truncationMode(.middle) }.buttonStyle(PressStyle()).help(t.path)
-                }
-                Spacer(minLength: 8)
-                PillMenu(title: "Go to", symbol: nil, label: "Go to") {
-                    Button("Home") { Task { await model.open(model.home) } }
-                    ForEach(app.lens.volumes) { v in Button(v.name) { Task { await model.open(v.url.path) } } }
-                }
-                Toggle("Show hidden files", isOn: Binding(get: { model.choices.showsHidden }, set: { model.setShowsHidden($0) })).toggleStyle(OrbitSwitch()).labelsHidden().help("Show hidden files")
-                Text("Hidden files").font(.system(size: 12)).foregroundStyle(p.dim.color).fixedSize().accessibilityHidden(true)
-            }
-            .padding(.leading, 14).padding(.trailing, 12).frame(height: 44)
-            Rectangle().fill(p.line).frame(height: 1)
-            Group {
-                if let e = model.entries {
-                    if e.isEmpty { ListMessage(symbol: "folder", title: model.hasLoaded ? "Nothing here" : "Reading the folder", detail: model.hasLoaded ? "Hidden files are shown only when the switch is on." : "") }
-                    else { ScrollView { LazyVStack(spacing: 0) { ForEach(e) { BrowserRow(model: model, entry: $0) } }.padding(6) }.id(model.folder) }
-                } else { ListMessage(symbol: "lock", title: "This folder cannot be read", detail: "macOS did not let Orbit look inside. Full Disk Access may help.") }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).panel(p)
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(OrbitColor.segments[3].color, lineWidth: 2).opacity(isTargeted ? 1 : 0).allowsHitTesting(false))
-        .dropDestination(for: URL.self) { u, _ in model.add(u); return !u.isEmpty } isTargeted: { isTargeted = $0 }
-        .accessibilityElement(children: .contain).accessibilityLabel("Files on this Mac")
-    }
-
-    private var side: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack { ListTitle(text: "Save to"); Spacer(); PickButton(title: model.choices.folder == nil ? "Choose" : "Change", types: [.folder]) { model.setSaveFolder($0) } }
-                if let f = model.choices.folder {
-                    Text(PathText.breakable(model.tilde(f))).font(.system(size: 12.5)).foregroundStyle(p.ink.color).lineLimit(3).help(f)
-                    if let v = volume(f) { Text("\(ByteText.string(v.freeBytes)) free on \(v.name)").font(OrbitFont.caption).foregroundStyle(p.dim.color) }
-                } else { Text("No folder chosen yet. An external drive is safest.").font(OrbitFont.caption).foregroundStyle(p.dim.color).fixedSize(horizontal: false, vertical: true) }
-            }
-            .padding(14)
-            Rectangle().fill(p.line).frame(height: 1)
-            if model.chosen.isEmpty { ListMessage(symbol: "checklist", title: "Nothing ticked", detail: "Tick suggested items, or files and folders below them. You can also drag them in from Finder.") }
-            else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(model.chosen) { c in ChosenRow(model: model, item: c) }
-                    }
-                    .padding(.vertical, 4)
-                }
-                .modifier(EdgeFade())
-            }
-            VStack(alignment: .leading, spacing: 9) {
-                Text(model.isMeasuring ? "Measuring the size" : model.chosen.isEmpty ? " " : "\(ByteText.string(model.chosenBytes)) before compression").font(OrbitFont.number(12.5, .semibold)).foregroundStyle(p.ink.color)
-                Button { model.prepare() } label: { Text("Review and back up").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(model.chosen.isEmpty || model.choices.folder == nil)
-                    .help(model.choices.folder == nil ? "Choose where to save first" : "Nothing is written before you confirm")
-            }
-            .padding(14).background(p.isDark ? Color.black.opacity(0.17) : p.fill).overlay(alignment: .top) { Rectangle().fill(p.line).frame(height: 1) }
-        }
-        .frame(maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).panel(p)
-    }
-    private func volume(_ path: String) -> VolumeInfo? { app.lens.volumes.filter { path == $0.url.path || path.hasPrefix($0.url.path == "/" ? "/" : $0.url.path + "/") }.max { $0.url.path.count < $1.url.path.count } }
-}
-
-/// One box for many things, as wide as the list.
-private struct WideTile: View {
-    let title: String, symbol: String, names: String, help: String, state: ScanItem.Selection, bytes: Int64?
-    var more: (title: String, run: () -> Void)?
-    let action: () -> Void
-    @Environment(\.palette) private var p
-    @State private var hover = false
-    var body: some View {
-        HStack(spacing: 6) {
-            Button(action: action) {
-                HStack(spacing: 9) {
-                    CheckMark(state: state, size: 16)
-                    Image(systemName: symbol).font(.system(size: 12.5, weight: .medium)).foregroundStyle(p.dim.color).frame(width: 20)
-                    Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(p.ink.color).fixedSize()
-                    Text(names).font(.system(size: 11.5)).foregroundStyle(p.dim.color).lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 4)
-                    if let bytes { Text(ByteText.string(bytes)).font(OrbitFont.number(11.5, .medium)).foregroundStyle(p.dim.color).fixedSize() }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle()).help(help)
-            .accessibilityLabel(title).accessibilityValue(state == .all ? "Selected" : state == .some ? "Partly selected" : "Not selected").accessibilityHint(names)
-            if let more { Button(more.title, action: more.run).buttonStyle(GhostButtonStyle(compact: true)).fixedSize() }
-        }
-        .padding(.leading, 11).padding(.trailing, more == nil ? 11 : 5).frame(height: 34)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(hover ? p.hover : p.fill)).overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(p.line, lineWidth: 1))
-        .onHover { hover = $0 }
-    }
-}
-
-/// Every AI tool that was found, with its places.
-private struct AgentList: View {
-    let model: BackupModel
-    @Environment(\.palette) private var p
-    var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(model.agents) { a in
-                    HStack(alignment: .top, spacing: 6) {
-                        CheckButton(state: model.isTicked(a), label: a.title, size: 16) { model.toggle(a) }
-                        Button { model.toggle(a) } label: {
-                            HStack(alignment: .top, spacing: 9) {
-                                Image(systemName: a.symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(p.dim.color).frame(width: 22, height: 18)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(a.title).font(.system(size: 13, weight: .medium)).foregroundStyle(p.ink.color)
-                                    if let n = a.note { Text(n).font(.system(size: 11.5)).foregroundStyle(p.ink.color.opacity(0.85)).fixedSize(horizontal: false, vertical: true) }
-                                    ForEach(a.paths, id: \.self) { Text(PathText.breakable(model.tilde($0))).font(.system(size: 11.5)).foregroundStyle(p.dim.color).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
-                                }
-                                Spacer(minLength: 6)
-                                if let b = model.size(a) { Text(ByteText.string(b)).font(OrbitFont.number(12, .medium)).foregroundStyle(p.dim.color).fixedSize() }
-                            }
-                            .padding(.top, 5).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).accessibilityHidden(true)
-                    }
-                    .padding(.leading, 4).padding(.trailing, 12).padding(.bottom, 7)
-                }
-                Text("A tool is missing? Tick its folder in the file list. Hidden folders appear with the Hidden files switch. Logins kept in the macOS keychain are not included, so you may have to sign in again after a restore.")
-                    .font(OrbitFont.caption).foregroundStyle(p.dim.color).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 8)
-            }
-            .padding(6)
-        }
-    }
-}
-
-private struct SuggestionTile: View {
-    let model: BackupModel, item: BackupItem
-    @Environment(\.palette) var p
-    @State private var hover = false
-    var body: some View {
-        let state = model.isTicked(item)
-        Button { model.toggle(item) } label: {
-            HStack(spacing: 9) {
-                CheckMark(state: state, size: 16)
-                // In a narrow window the size goes first, then the symbol. The name always stays whole.
-                ViewThatFits(in: .horizontal) { label(symbol: true, size: true); label(symbol: true, size: false); label(symbol: false, size: false) }
-            }
-            .padding(.horizontal, 11).frame(height: 34)
-            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(hover ? p.hover : p.fill)).overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(p.line, lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle()).onHover { hover = $0 }.help(item.kind == .certificates ? "Certificates of the login keychain" : item.paths.map(model.tilde).joined(separator: "\n"))
-        .accessibilityLabel(item.title).accessibilityValue(state == .all ? "Selected" : state == .some ? "Partly selected" : "Not selected")
-    }
-}
-
-private extension SuggestionTile {
-    func label(symbol: Bool, size: Bool) -> some View {
-        HStack(spacing: 9) {
-            if symbol { Image(systemName: item.symbol).font(.system(size: 12.5, weight: .medium)).foregroundStyle(p.dim.color).frame(width: 20) }
-            Text(item.title).font(.system(size: 13, weight: .medium)).foregroundStyle(p.ink.color).lineLimit(1).fixedSize()
-            Spacer(minLength: 0)
-            if size, item.kind != .certificates, let b = model.size(item) { Text(ByteText.string(b)).font(OrbitFont.number(11.5, .medium)).foregroundStyle(p.dim.color).fixedSize() }
-        }
-    }
-}
-
-private struct BrowserRow: View {
-    let model: BackupModel, entry: BrowserEntry
-    @Environment(\.palette) private var p
-    @State private var hover = false
-    var body: some View {
-        let group = model.coveredBy(entry.path), state = group != nil ? .all : model.choices.state(entry.path)
-        let place = group.map { model.choices.partState(entry.path) == .none ? "Left out of \($0)" : "Included in \($0)" }
-        HStack(spacing: 6) {
-            CheckButton(state: state, label: entry.name, size: 16, disabledReason: entry.lockedReason ?? place) { model.toggle(entry) }
-            Button { if entry.isFolder { Task { await model.open(entry.path) } } else { model.toggle(entry) } } label: {
-                HStack(spacing: 9) {
-                    FileIcon(url: URL(fileURLWithPath: entry.path), size: 22)
-                    Text(entry.name).font(.system(size: 13, weight: .medium)).foregroundStyle(p.ink.color).lineLimit(1).truncationMode(.middle)
-                    if let place { Text(place).font(.system(size: 11.5)).foregroundStyle(p.dim.color).lineLimit(1) }
-                    Spacer(minLength: 6)
-                    if let b = model.sizes[entry.path] { Text(ByteText.string(b)).font(OrbitFont.number(12, .medium)).foregroundStyle(p.dim.color).fixedSize() }
-                    if entry.isFolder { Chevron(open: false) } else { Color.clear.frame(width: 22, height: 1) }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).accessibilityHint(entry.isFolder ? "Opens the folder" : "Ticks the file")
-        }
-        .padding(.leading, 4).padding(.trailing, 6).frame(height: 34)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hover ? p.hover : .clear)).onHover { hover = $0 }
-    }
-}
-
 // MARK: Review
+
+/// The reviewed backup as tar commands, to run without Orbit.
+private struct BackupCommands: View {
+    let model: BackupModel, plan: BackupPlan, commands: [BackupCommand]
+    /// The id of the command that was just copied, or "all".
+    @State private var copied: String?
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 11) {
+                        ItemIcon(url: nil, symbol: "terminal", size: 34, tint: OrbitColor.segments[3])
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Back up from Terminal").font(OrbitFont.headline).foregroundStyle(p.ink.color)
+                            Text("Copy a command, paste it in Terminal and press Return. Each run makes a new archive with the current date.").font(OrbitFont.caption).foregroundStyle(p.dim.color).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    ForEach(commands) { card($0) }
+                    VStack(alignment: .leading, spacing: 4) { ForEach(notes, id: \.self) { Text($0).font(OrbitFont.caption).foregroundStyle(p.dim.color).fixedSize(horizontal: false, vertical: true) } }
+                }
+                .padding(16)
+            }
+            .modifier(EdgeFade())
+            ActionFooter(text: copied == nil ? countText(commands.count, "command") : "Copied. Paste it in Terminal.") {
+                Button("Back to review") { model.hideCommands() }.buttonStyle(GhostButtonStyle())
+                Button(copied == "all" ? "Copied" : commands.count == 1 ? "Copy command" : "Copy all") { copy(commands.map(\.text).joined(separator: "\n\n") + "\n", "all") }.buttonStyle(PrimaryButtonStyle(.compact)).keyboardShortcut("c", modifiers: [.command, .shift]).help("Copy every command (Shift-Command-C)")
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).panel(p)
+        .task(id: copied) { if copied != nil { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { copied = nil } } }
+    }
+    private func card(_ c: BackupCommand) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(c.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(p.ink.color)
+                Spacer(minLength: 8)
+                let done = copied == c.id || (copied == "all" && commands.count == 1)
+                Button { copy(c.text + "\n", c.id) } label: {
+                    Image(systemName: done ? "checkmark" : "doc.on.doc").font(.system(size: 13, weight: .medium)).foregroundStyle(done ? p.status(OrbitColor.good) : p.ink.color)
+                        .contentTransition(.symbolEffect(.replace)).frame(width: 28, height: 28)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(p.fill)).overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(p.line, lineWidth: 1)).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle()).help(done ? "Copied" : "Copy this command").accessibilityLabel(done ? "Copied" : "Copy the command for \(c.title)")
+            }
+            Text(c.text).font(.system(size: 12, design: .monospaced)).foregroundStyle(p.ink.color).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(13).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.fill)).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.line, lineWidth: 1))
+    }
+    private func copy(_ text: String, _ id: String) { NSPasteboard.general.clearContents(); if NSPasteboard.general.setString(text, forType: .string) { copied = id } }
+    private var notes: [String] {
+        var n = ["These are plain tar commands. They do not check the archive afterwards, as Orbit does. Look for errors at the end of the output.", "Terminal needs Full Disk Access to read protected folders. You can turn it on in System Settings, Privacy & Security."]
+        if plan.needsPassword { n.append("Keychain certificates are not included. Back them up in Orbit.") }
+        if plan.cloudFiles > 0 { n.append("Files that are only in iCloud are downloaded first" + (plan.leavesOutCloudFiles ? ", because the commands cannot leave them out." : ".")) }
+        return n
+    }
+}
 
 private struct BackupReview: View {
     let app: OrbitAppModel
@@ -311,21 +197,20 @@ private struct BackupReview: View {
     @Environment(\.palette) private var p
 
     var body: some View {
+        VStack(spacing: 12) {
+            RoutePanel(app: app, model: model, shares: plan.items.map { .init(id: $0.id, title: $0.item.title, bytes: $0.bytes) }, exact: plan.bytes)
+            content
+        }
+    }
+    private var content: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 11) {
-                        ItemIcon(url: nil, symbol: "externaldrive", size: 34, tint: OrbitColor.segments[3])
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(PathText.breakable(model.tilde(plan.folder.path))).font(OrbitFont.headline).foregroundStyle(p.ink.color)
-                            Text("\(ByteText.string(plan.freeBytes)) free" + (plan.volumeName.isEmpty ? "" : " on \(plan.volumeName)")).font(OrbitFont.caption).foregroundStyle(p.dim.color)
-                        }
-                    }
                     ForEach(notices, id: \.text) { n in NoticeBar(symbol: n.symbol, text: n.text, tint: n.isSerious ? OrbitColor.danger : OrbitColor.button, action: n.action) }
                     if plan.needsPassword { password }
                     if plan.cloudFiles > 0 { choice("Leave out files that are only in iCloud", "\(countText(plan.cloudFiles, "file")), \(ByteText.string(plan.cloudBytes)). Otherwise macOS downloads them first, and \(ByteText.string(plan.macFreeBytes)) is free on this Mac.", plan.leavesOutCloudFiles) { model.plan?.leavesOutCloudFiles.toggle() } }
                     if !plan.earlier.isEmpty { earlier }
-                    HStack(alignment: .firstTextBaseline) { ListTitle(text: "What is backed up"); Spacer(); Text("Open an item to untick files, or take it out with the cross.").font(OrbitFont.caption).foregroundStyle(p.dim.color) }.padding(.top, 2)
+                    HStack(alignment: .firstTextBaseline) { Text("What is backed up").font(OrbitFont.headline).foregroundStyle(p.ink.color).accessibilityAddTraits(.isHeader); Spacer(); Button { Task { await model.showCommands() } } label: { Label("Terminal commands", systemImage: "terminal") }.buttonStyle(GhostButtonStyle(compact: true)).disabled(!model.canShowCommands).help("Run this backup in Terminal instead of in Orbit") }.padding(.top, 2)
                     ForEach(plan.items) { item($0) }
                 }
                 .padding(16)
@@ -407,9 +292,10 @@ private struct BackupReview: View {
             HStack(alignment: .top, spacing: 8) {
                 Button { withAnimation(OrbitMotion.quick) { model.toggleOpened(id) } } label: {
                     HStack(alignment: .top, spacing: 11) {
-                        ItemIcon(url: nil, symbol: i.item.symbol, size: 32)
+                        ItemIcon(i.item, size: 32)
                         VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 4) { Text(i.item.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(p.ink.color); if canOpen { Chevron(open: open).frame(height: 16) }; Spacer(minLength: 8)
+                            HStack(spacing: 4) { Text(i.item.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(p.ink.color); Spacer(minLength: 8)
+                                if canOpen { Text(open ? "Hide files" : "Choose files").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.accent.color).padding(.trailing, 6) }
                                 Text(i.item.kind == .certificates ? countText(i.files, "certificate") : "\(countText(i.files, "file")), \(ByteText.string(i.bytes))").font(OrbitFont.number(12, .medium)).foregroundStyle(p.dim.color).opacity(model.isUpdating ? 0.45 : 1) }
                             if !open {
                                 ForEach(i.item.paths, id: \.self) { q in Text(PathText.breakable(model.tilde(q)) + (i.links[q].map { ", a link to \(model.tilde($0)), which is included" } ?? "")).font(.system(size: 12.5)).foregroundStyle(p.ink.color.opacity(0.9)).fixedSize(horizontal: false, vertical: true) }
@@ -450,14 +336,20 @@ private struct BackupDone: View {
                     ResultHead(good: report.isComplete, title: title, detail: detail)
                     ForEach(report.leftovers, id: \.self) { u in NoticeBar(symbol: "doc.badge.clock", text: "An unfinished file could not be moved to the Trash: \(model.tilde(u.path))", tint: OrbitColor.danger, action: ("Show in Finder", { app.reveal(u) })) }
                     ForEach(report.results) { row($0) }
-                    if report.isComplete { Text("Keep a copy on another drive, and try a restore to another place once in a while.").font(OrbitFont.caption).foregroundStyle(p.dim.color) }
+                    if report.isComplete, let f = report.folder {
+                        if app.volume(of: f.path)?.url.path == "/" { NoticeBar(symbol: "internaldrive", text: "Keep a copy on another drive. This one is on the same disk as your files.") }
+                        else { Text("Try a restore to another place once in a while.").font(OrbitFont.caption).foregroundStyle(p.dim.color) }
+                    }
                 }
                 .padding(18)
             }
             .modifier(EdgeFade())
-            ActionFooter(text: " ") {
+            ActionFooter(text: model.canRetry ? "What was not saved stays ticked" : " ") {
                 if let u = report.results.compactMap(\.output).first { Button("Show in Finder") { app.reveal(u) }.buttonStyle(GhostButtonStyle()) }
-                Button("Done") { model.back() }.buttonStyle(PrimaryButtonStyle(.compact))
+                if model.canRetry {
+                    Button("Close") { model.back() }.buttonStyle(GhostButtonStyle())
+                    Button("Try again") { model.retry() }.buttonStyle(PrimaryButtonStyle(.compact)).help("Review only what was not saved")
+                } else { Button("Done") { model.back() }.buttonStyle(PrimaryButtonStyle(.compact)) }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).panel(p)
@@ -471,11 +363,14 @@ private struct BackupDone: View {
     }
     private func row(_ r: BackupResult) -> some View {
         HStack(alignment: .top, spacing: 11) {
-            Image(systemName: r.isComplete ? "checkmark.circle.fill" : r.output == nil ? "xmark.circle.fill" : "exclamationmark.circle.fill").font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(p.status(r.isComplete ? OrbitColor.good : r.output == nil ? OrbitColor.danger : OrbitColor.button)).frame(width: 24).padding(.top, 1).accessibilityHidden(true)
+            ItemIcon(model.item(for: r), size: 32)
             VStack(alignment: .leading, spacing: 3) {
                 HStack { Text(r.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(p.ink.color); Spacer(minLength: 8); if r.output != nil { Text(ByteText.string(r.bytes)).font(OrbitFont.number(12, .medium)).foregroundStyle(p.dim.color) } }
-                Text(status(r)).font(.system(size: 12.5)).foregroundStyle(p.ink.color.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Image(systemName: r.isComplete ? "checkmark.circle.fill" : r.output == nil ? "xmark.circle.fill" : "exclamationmark.circle.fill").font(.system(size: 11.5, weight: .semibold)).accessibilityHidden(true)
+                    Text(status(r)).font(.system(size: 12.5, weight: r.isComplete ? .regular : .semibold)).fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(p.status(r.isComplete ? OrbitColor.good : r.output == nil ? OrbitColor.danger : OrbitColor.button))
                 if let u = r.output { Text(PathText.breakable(model.tilde(u.path))).font(.system(size: 11.5)).foregroundStyle(p.dim.color).textSelection(.enabled) }
                 if let n = r.note { Text(n).font(.system(size: 11.5)).foregroundStyle(p.dim.color) }
                 PathNotes(title: "Missed", paths: r.missed.map(model.tilde)); PathNotes(title: "Changed during the backup", paths: r.changed.map(model.tilde)); PathNotes(title: "Not included, as shown in the review", paths: r.notIncluded.map(model.tilde)); PathNotes(title: "Sockets and pipes, which hold no data", paths: r.skipped.map(model.tilde))

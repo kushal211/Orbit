@@ -26,6 +26,12 @@ public enum OrbitSettingsKey {
     public static let showsSystemApps = "apps.showsSystemApps"
     /// Data: BackupChoices as JSON.
     public static let backupChoices = "backup.choices"
+    /// Bool, default true. Looks on GitHub for a newer Orbit once a day.
+    public static let checksForUpdates = "update.automatic"
+    /// String: the version that is not offered again.
+    public static let skippedUpdate = "update.skipped"
+    /// Date of the last check that got an answer.
+    public static let lastUpdateCheck = "update.lastCheck"
 }
 
 public enum AppearanceChoice: String, CaseIterable, Sendable, Identifiable {
@@ -96,6 +102,10 @@ public final class OrbitSettings {
     /// What was ticked for the last backup.
     public var backupChoices: BackupChoices { didSet { if let d = try? JSONEncoder().encode(backupChoices) { put(d, OrbitSettingsKey.backupChoices) } } }
 
+    public var checksForUpdates: Bool { didSet { put(checksForUpdates, OrbitSettingsKey.checksForUpdates) } }
+    public var skippedUpdate: String? { didSet { if let v = skippedUpdate { put(v, OrbitSettingsKey.skippedUpdate) } } }
+    public var lastUpdateCheck: Date? { didSet { if let d = lastUpdateCheck { put(d, OrbitSettingsKey.lastUpdateCheck) } } }
+
     public init(store: UserDefaults = UserDefaults(suiteName: OrbitSettingsKey.suite) ?? .standard) {
         self.store = store
         MenuTileUpgrade.run(store)
@@ -110,6 +120,9 @@ public final class OrbitSettings {
         notifications = store.object(forKey: OrbitSettingsKey.notifications) as? Bool ?? false
         onboardingDone = store.object(forKey: OrbitSettingsKey.onboardingDone) as? Bool ?? false
         showsSystemApps = store.object(forKey: OrbitSettingsKey.showsSystemApps) as? Bool ?? true
+        checksForUpdates = store.object(forKey: OrbitSettingsKey.checksForUpdates) as? Bool ?? true
+        skippedUpdate = store.object(forKey: OrbitSettingsKey.skippedUpdate) as? String
+        lastUpdateCheck = store.object(forKey: OrbitSettingsKey.lastUpdateCheck) as? Date
         backupChoices = (store.object(forKey: OrbitSettingsKey.backupChoices) as? Data).flatMap { try? JSONDecoder().decode(BackupChoices.self, from: $0) } ?? BackupChoices()
     }
     private func put(_ v: Any, _ k: String) { store.set(v, forKey: k) }

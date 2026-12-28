@@ -48,6 +48,19 @@ public enum OrbitApps {
         if let link { NSWorkspace.shared.open([link.url], withApplicationAt: app, configuration: c) }
         else { NSWorkspace.shared.openApplication(at: app, configuration: c) }
     }
+    /// Closes both apps and opens the main one again from the same place, as after an update.
+    @MainActor public static func restart() {
+        guard !Orbit.isDryRun else { return }
+        let menus = NSRunningApplication.runningApplications(withBundleIdentifier: menuID)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // Waits up to 30 seconds until every given process has ended. Paths are arguments, never part of the script.
+        p.arguments = ["-c", "app=$1; shift; n=0; for i in \"$@\"; do while kill -0 \"$i\" 2>/dev/null && [ $n -lt 150 ]; do sleep 0.2; n=$((n+1)); done; done; exec /usr/bin/open \"$app\"", "orbit", Bundle.main.bundlePath, "\(getpid())"] + menus.map { "\($0.processIdentifier)" }
+        p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { NSSound.beep(); return }
+        menus.forEach { $0.terminate() }
+        NSApp.terminate(nil)
+    }
     /// Starts the menu bar app if it is not open yet.
     @MainActor public static func startMenu() {
         guard let u = menuApp(), NSRunningApplication.runningApplications(withBundleIdentifier: menuID).isEmpty else { return }

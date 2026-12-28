@@ -23,6 +23,8 @@ public final class OrbitAppModel: AssistantContext {
     /// Nil in a build without it.
     public let backup: BackupModel?
     public let restore: RestoreModel?
+    /// Nil in a build without it.
+    public let updates: UpdateModel?
     public var shownSections: [SectionID] { SectionID.allCases.filter { $0 != .backup || backup != nil } }
     public internal(set) var hasFullDiskAccess: Bool
     public var isShowingOnboarding: Bool
@@ -42,7 +44,7 @@ public final class OrbitAppModel: AssistantContext {
     ///   - engines: cleanup, protection, performance and clutter. Smart Care combines them; a missing one is shown as not available.
     ///   - loginItem: controls "open the menu bar app at login"; nil hides the switch.
     public init(engines: [SectionID: any SectionEngine], apps: any AppsProviding, space: any SpaceMapping, startup: (any StartupProviding)? = nil, remover: SafeRemover,
-                assistant: any AssistantViewModel, settings: OrbitSettings? = nil, loginItem: (any LoginItemControlling)? = nil, deepScan: (any DeepScanning)? = nil, backup: (any BackupProviding)? = nil,
+                assistant: any AssistantViewModel, settings: OrbitSettings? = nil, loginItem: (any LoginItemControlling)? = nil, deepScan: (any DeepScanning)? = nil, backup: (any BackupProviding)? = nil, updates: (any OrbitUpdating)? = nil,
                 hasFullDiskAccess: @escaping @Sendable () -> Bool = { Permissions.hasFullDiskAccess },
                 revealInFinder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
                 openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }) {
@@ -54,6 +56,7 @@ public final class OrbitAppModel: AssistantContext {
         self.deepScan = deepScan.map { DeepScanModel($0) }
         self.backup = backup.map { BackupModel($0, settings: settings) }
         self.restore = backup.map { RestoreModel($0) }
+        self.updates = updates.map { UpdateModel($0, settings: settings) }
         self.backup?.isOtherRunning = { [weak r = self.restore] in r?.isRunning == true }
         self.restore?.isOtherRunning = { [weak b = self.backup] in b?.isRunning == true }
         self.apps = AppsModel(provider: apps, remover: remover, settings: settings)
@@ -65,13 +68,14 @@ public final class OrbitAppModel: AssistantContext {
         isShowingOnboarding = !settings.onboardingDone
         for m in s.values { m.onReport = { [weak self] in self?.onReport?($0) } }
         self.apps.onUpdates = { [weak self] in self?.onReport?(.applications) }
+        self.updates?.say = { [weak self] in self?.say($0) }
         assistant.attach(self)
     }
 
     // MARK: Navigation
 
     public func select(_ s: SectionID) {
-        guard review == nil, s != .backup || backup != nil else { return }
+        guard !isCovered, s != .backup || backup != nil else { return }
         section = s
         if s == .applications { apps.loadIfNeeded() }
         if s == .startup { startup.loadIfNeeded() }
@@ -94,7 +98,7 @@ public final class OrbitAppModel: AssistantContext {
     /// Cmd-R.
     public func scanCurrent() { startScan(section) }
     public func startScan(_ s: SectionID) {
-        guard review == nil else { return }
+        guard !isCovered else { return }
         refreshAccess()
         switch s {
         case .smartCare: if smartCare.phase != .working { smartCare.startScan() }
@@ -154,6 +158,11 @@ public final class OrbitAppModel: AssistantContext {
         }
         await lens.refreshVolumes()
     }
+
+    /// The window with a newer version. A review that is open goes first.
+    var shownUpdate: OrbitUpdate? { review == nil && !isShowingOnboarding && updates?.isShowing == true ? updates?.found : nil }
+    /// Something covers the main window and has to be answered first.
+    var isCovered: Bool { review != nil || shownUpdate != nil }
 
     // MARK: Small things
 

@@ -36,3 +36,22 @@ import OrbitCore
         #expect(m.selectedItems.isEmpty && m.threatCount == 1)
     }
 }
+
+@Suite struct RingSheen {
+    @Test func glidesWithoutJumps() {
+        // One minute at 30 frames a second, at a real clock time. The position must not depend on the progress.
+        let at = (0...1800).map { Sheen.position(at: 820_000_000 + Double($0) / 30) }
+        #expect(at.allSatisfy { (0..<1).contains($0) })
+        // Forward by a small step each frame; a new round starts at 0.
+        let steps = zip(at, at.dropFirst()).map { a, b in b >= a ? b - a : b + 1 - a }
+        #expect(steps.allSatisfy { $0 > 0 && $0 < 0.05 })
+    }
+}
+
+@Suite struct VersionText {
+    @Test func comesFromTheApp() {
+        let v = AppVersion.read(["CFBundleShortVersionString": "1.1.0"])
+        #expect(v == "Version 1.1.0" && AppVersion.full(v, build: "2") == "Version 1.1.0 (2)" && AppVersion.full(v, build: nil) == v)
+        #expect(AppVersion.full(AppVersion.read(nil), build: "2") == "Development build")
+    }
+}

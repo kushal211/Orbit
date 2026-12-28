@@ -23,7 +23,7 @@ macOS 26+, Swift 6.2 tools, Swift 5 language mode, SwiftUI with AppKit where nee
 
     Packages/OrbitCore      models, protocols, SafeRemover (the ONLY code that removes files)
     Packages/CleanupKit     Cleanup and My Clutter engines
-    Packages/AppsKit        Applications engine
+    Packages/AppsKit        Applications engine, updates of Orbit itself
     Packages/MonitorKit     live system monitor and Performance engine
     Packages/GuardKit       Protection engine and Space Lens mapper
     Packages/SweepCore      runs a script, reads its log (copied from the Sweep app)
@@ -47,6 +47,9 @@ UI packages depend only on OrbitCore protocols. App/ connects the engines to the
 - Items needing admin rights go through Finder, which asks for the password. No permanent root helper.
 - A restore replaces a file only after a review that lists it, and moves the current one to `~/Orbit replaced files`. It never deletes it.
   See docs/superpowers/specs/2026-12-28-backup-design.md.
+- An update of Orbit itself replaces the app only after a click, and only with a download that has a Developer ID signature of the
+  same team as the installed copy. The old app goes to the Trash. This does not go through SafeRemover, which always refuses Orbit.
+  See docs/superpowers/specs/2026-12-28-app-update-design.md.
 - ORBIT_DRY_RUN=1 makes every removal and system change a no-op. Tests and agents must use it or temp folders.
 
 ## Sections
@@ -67,7 +70,9 @@ UI packages depend only on OrbitCore protocols. App/ connects the engines to the
    (Vision feature prints), large and old files.
 7. Space Lens: disk map with drill-down, breadcrumb with full path, ring plus list.
 8. Backup: chosen files and folders as dated .tar.gz archives in a chosen place, each read back and checked; keychain
-   certificates as .p12. Restore to the original location, after a comparison, or into a new folder.
+   certificates as .p12. The review can also show the backup as tar commands for Terminal. Restore to the original location, after a comparison, or into a new folder.
+   The picker always starts in Home: from here to there on top, suggested groups and the last backup as cards, then the files as icons or a list.
+   Something ticked is never out of sight: hidden or from another place, it still has a row in Home. Restore lists the backups in the folder to save in.
 9. Assistant: on-device FoundationModels with tools that read results and open sections. It never removes anything itself,
    and never starts a backup or a restore.
 Plus: first-run Full Disk Access guide, Settings (look, login item, menu bar tiles, alerts, ignored paths).

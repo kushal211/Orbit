@@ -252,12 +252,28 @@ public enum Fixtures {
 
     /// A model filled with sample data.
     @MainActor public static func model(delay: Duration = .zero, engines: [SectionID: any SectionEngine]? = nil, apps: FixtureApps? = nil, remover: SafeRemover? = nil,
-                                        assistant: FixtureAssistant? = nil, access: Bool = true, onboarding: Bool = false, settings: OrbitSettings? = nil, deep: (any DeepScanning)? = nil, backup: (any BackupProviding)? = FixtureBackup()) -> OrbitAppModel {
+                                        assistant: FixtureAssistant? = nil, access: Bool = true, onboarding: Bool = false, settings: OrbitSettings? = nil, deep: (any DeepScanning)? = nil, backup: (any BackupProviding)? = FixtureBackup(), updates: (any OrbitUpdating)? = FixtureUpdates()) -> OrbitAppModel {
         let settings = settings ?? OrbitSettings(store: MemoryDefaults())
         settings.onboardingDone = !onboarding
         let all: [SectionID: any SectionEngine] = engines ?? Dictionary(uniqueKeysWithValues: [SectionID.cleanup, .protection, .performance, .clutter].map { ($0, FixtureEngine(report($0), stepDelay: delay)) })
         return OrbitAppModel(engines: all, apps: apps ?? FixtureApps(stepDelay: delay), space: FixtureSpace(stepDelay: delay), startup: FixtureStartup(), remover: remover ?? SafeRemover(dryRun: true),
-                             assistant: assistant ?? FixtureAssistant(), settings: settings, loginItem: FixtureLoginItem(), deepScan: deep, backup: backup, hasFullDiskAccess: { access }, revealInFinder: { _ in }, openURL: { _ in })
+                             assistant: assistant ?? FixtureAssistant(), settings: settings, loginItem: FixtureLoginItem(), deepScan: deep, backup: backup, updates: updates, hasFullDiskAccess: { access }, revealInFinder: { _ in }, openURL: { _ in })
+    }
+}
+
+/// Pretends to find and install a version. It uses no network and changes nothing.
+public final class FixtureUpdates: OrbitUpdating, @unchecked Sendable {
+    public static let newer = OrbitUpdate(version: "1.4.0", notes: "Download the zip.\n\n## What is new\n\n- **Space Lens** remembers the folder you looked at last.\n- **Backup** shows how long a backup took.\n- **Cleanup** finds the caches of more apps.\n\n## Fixed\n\n- The menu bar value no longer jumps when the battery is full.",
+        page: URL(string: "https://example.invalid/releases/v1.4.0")!, download: URL(string: "https://example.invalid/Orbit-1.4.0.zip"), bytes: 7_400_000, sha256: nil)
+    public var found: OrbitUpdate?, problem: String?, blocked: String?, delay: Duration, checks = 0, installs = 0
+    public init(found: OrbitUpdate? = nil, delay: Duration = .zero) { self.found = found; self.delay = delay }
+    public var current: String { "1.3.0" }
+    public func latest() async throws -> OrbitUpdate? { checks += 1; if let problem { throw OrbitUpdateError(problem) }; return found }
+    public func obstacle() async -> String? { blocked }
+    public func install(_ u: OrbitUpdate, mayReplace: @escaping @Sendable () async -> String?, progress: @escaping @Sendable (OrbitUpdateStep) -> Void) async throws {
+        installs += 1; progress(.downloading(0.6)); try await Task.sleep(for: delay); progress(.checking)
+        if let why = await mayReplace() { throw OrbitUpdateError(why) }
+        progress(.installing)
     }
 }
 

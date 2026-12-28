@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct RestorePane: View {
     let app: OrbitAppModel
     @Bindable var model: RestoreModel
+    /// The folder that backups are saved in.
+    let folder: String?
     @Environment(\.palette) private var p
     @State private var isTargeted = false
 
@@ -15,32 +17,70 @@ struct RestorePane: View {
         case .place: if let i = model.info { place(i) }
         case .comparing(let r): ring(r, "Comparing with this Mac", "Nothing is changed yet.", stop: ("Cancel", { model.back() }))
         case .review: if let plan = model.plan { RestoreReview(app: app, model: model, plan: plan) }
-        case .running(let r): ring(r, r.step == .unpacking ? "Unpacking" : r.step == .checking ? "Checking" : "Putting files in place", r.step == .unpacking ? "Your current files are not touched until everything is unpacked." : "Keep Orbit open until it has finished.", stop: ("Stop", { model.stop() }))
+        case .running(let r): ring(r, r.step == .unpacking ? "Unpacking" : r.step == .checking ? "Checking" : "Putting files in place", r.step == .unpacking ? "Your current files are not touched until everything is unpacked." : "Keep Orbit open until it has finished.", stop: ("Stop", { model.stop() }), steps: steps(r))
         case .done(let r): RestoreDone(app: app, model: model, report: r)
         }
     }
-    private func ring(_ r: RestoreProgress, _ step: String, _ note: String, stop: (String, () -> Void)) -> some View {
-        StepRing(progress: ScanProgress(fraction: r.fraction, step: step), title: nil, path: r.path.map(tilde), note: model.isFinishing ? "Every file was checked after it was put in place." : note, isFinished: model.isFinishing, stop: stop)
+    private func ring(_ r: RestoreProgress, _ step: String, _ note: String, stop: (String, () -> Void), steps: StepList? = nil) -> some View {
+        StepRing(progress: ScanProgress(fraction: r.fraction, step: step), title: nil, path: r.path.map(tilde), note: model.isFinishing ? "Every file was checked after it was put in place." : note, isFinished: model.isFinishing, stop: stop, steps: steps)
     }
     private func tilde(_ s: String) -> String { (s as NSString).abbreviatingWithTildeInPath }
+
+    /// The real order: files are moved first, and each one is checked where it ended up.
+    private func steps(_ r: RestoreProgress) -> StepList {
+        let now = model.isFinishing ? 3 : r.step == .unpacking ? 0 : r.step == .checking ? 2 : 1
+        return StepList(title: "Restoring \(model.info?.url.lastPathComponent ?? "")", rows: ["Unpack the archive", "Move files into place", "Check every file"].enumerated().map { n, t in .init(id: t, title: t, item: nil, state: n < now ? .done : n == now ? .now : .waiting, note: n < now ? "Done" : n == now ? "Now" : "Waiting") })
+    }
+    private static let types = [UTType.gzip, UTType(filenameExtension: "tgz") ?? .gzip]
 
     private var choosing: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let t = model.problem { NoticeBar(symbol: "exclamationmark.circle", text: t, tint: OrbitColor.danger, onClose: { model.problem = nil }) }
-            GeometryReader { g in
-                VStack(spacing: 16) {
-                    OrbitRing(mode: .idle) {
-                        HubMessage(symbol: "arrow.counterclockwise", title: "Choose a backup", detail: "A .tar.gz file, or drag one here") { PickButton(title: "Choose file", types: [.gzip, UTType(filenameExtension: "tgz") ?? .gzip], isPrimary: true) { model.choose($0) } }
-                    }
-                    .frame(width: min(g.size.height - 70, OrbitSize.ring), height: min(g.size.height - 70, OrbitSize.ring))
-                    Text("Archives made in Terminal with tar work too. Open .p12 certificates with Keychain Access.").font(OrbitFont.caption).foregroundStyle(p.dim.color)
-                }
-                .frame(width: g.size.width, height: g.size.height)
+            Group {
+                if model.savedFolder != folder { Color.clear } else if model.saved.isEmpty { first } else { list }
             }
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(OrbitColor.segments[3].color, lineWidth: 2).opacity(isTargeted ? 1 : 0).allowsHitTesting(false))
             .dropDestination(for: URL.self) { u, _ in guard let f = u.first(where: \.isFileURL) else { return false }; model.choose(f); return true } isTargeted: { isTargeted = $0 }
+            if !model.saved.isEmpty { Text("You can also drop a .tar.gz file here. Archives made in Terminal work too.").font(OrbitFont.caption).foregroundStyle(p.dim.color) }
         }
+        .task(id: folder) { await model.look(in: folder) }
+    }
+    /// Without earlier backups there is only a file to choose.
+    private var first: some View {
+        GeometryReader { g in
+            VStack(spacing: 16) {
+                OrbitRing(mode: .idle) {
+                    HubMessage(symbol: "arrow.counterclockwise", title: "Choose a backup", detail: "A .tar.gz file, or drag one here") { PickButton(title: "Choose file", types: Self.types, isPrimary: true) { model.choose($0) } }
+                }
+                .frame(width: min(g.size.height - 70, OrbitSize.ring), height: min(g.size.height - 70, OrbitSize.ring))
+                Text("Archives made in Terminal with tar work too. Open .p12 certificates with Keychain Access.").font(OrbitFont.caption).foregroundStyle(p.dim.color)
+            }
+            .frame(width: g.size.width, height: g.size.height)
+        }
+    }
+    private var list: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text("Your backups").font(OrbitFont.headline).foregroundStyle(p.ink.color).accessibilityAddTraits(.isHeader)
+                Text("In \(tilde(folder ?? ""))").font(.system(size: 12)).foregroundStyle(p.dim.color).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                PickButton(title: "Choose another file", types: Self.types) { model.choose($0) }.fixedSize()
+            }
+            .padding(.leading, 16).padding(.trailing, 10).frame(height: 46)
+            Rectangle().fill(p.line).frame(height: 1)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    ForEach(model.savedRuns, id: \.date) { run in
+                        ListTitle(text: run.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())).padding(.leading, 10).padding(.top, 11).padding(.bottom, 3)
+                        ForEach(run.items) { SavedRow(app: app, model: model, saved: $0) }
+                    }
+                }
+                .padding(.horizontal, 8).padding(.bottom, 8)
+            }
+            .modifier(EdgeFade())
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).panel(p)
     }
 
     private func place(_ i: ArchiveInfo) -> some View {
@@ -67,6 +107,31 @@ struct RestorePane: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).panel(p)
+    }
+}
+
+/// One earlier backup.
+private struct SavedRow: View {
+    let app: OrbitAppModel, model: RestoreModel, saved: SavedBackup
+    @Environment(\.palette) private var p
+    @State private var hover = false
+    var body: some View {
+        Button { if saved.isCertificates { app.reveal(saved.url) } else { model.choose(saved.url) } } label: {
+            HStack(spacing: 11) {
+                ItemIcon(url: nil, symbol: saved.isCertificates ? "key" : "doc.zipper", size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(saved.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(p.ink.color).lineLimit(1).truncationMode(.middle)
+                    Text(saved.isCertificates ? "Show in Finder. The .p12 file inside opens with Keychain Access." : saved.url.lastPathComponent).font(.system(size: 11.5)).foregroundStyle(p.dim.color).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 6)
+                if let b = saved.bytes { Text(ByteText.string(b)).font(OrbitFont.number(12, .medium)).foregroundStyle(p.dim.color).fixedSize() }
+                Image(systemName: saved.isCertificates ? "arrow.up.forward" : "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(p.dim.color).frame(width: 18).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 10).frame(height: 46).background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(hover ? p.hover : .clear)).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle()).onHover { hover = $0 }.help(saved.url.path)
+        .contextMenu { Button("Show in Finder") { app.reveal(saved.url) } }
+        .accessibilityElement(children: .combine).accessibilityHint(saved.isCertificates ? "Shows the folder in Finder" : "Reads the archive. Nothing is changed yet.")
     }
 }
 
