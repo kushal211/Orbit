@@ -4,7 +4,7 @@ A care app for your Mac: cleanup, protection, performance, app removal, clutter,
 
 Version 1.0.0 · macOS 26 or later · [MIT license](LICENSE) · [Changelog](CHANGELOG.md)
 
-Orbit started as a personal app and is not in the App Store. There is no ready-made download: you [build it](#build) from this source.
+Orbit started as a personal app and is not in the App Store. You can [download it](#download) or [build it](#build) from this source.
 
 ![Smart Care after a scan](docs/images/smart-care.jpg)
 
@@ -18,13 +18,21 @@ Orbit started as a personal app and is not in the App Store. There is no ready-m
 
 The pictures show sample data.
 
-**Contents:** [Requirements](#requirements) · [Build](#build) · [Install](#install) · [Full Disk Access](#full-disk-access) · [Sections](#what-each-section-does) · [Deep scan](#deep-scan) · [Backup and restore](#backup-and-restore) · [Safety](#safety) · [Network](#what-uses-the-network) · [Known limits](#known-limits) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Contributors](#contributors) · [Contact](#contact) · [License](#license)
+**Contents:** [Requirements](#requirements) · [Download](#download) · [Build](#build) · [Install](#install) · [Full Disk Access](#full-disk-access) · [Sections](#what-each-section-does) · [Deep scan](#deep-scan) · [Backup and restore](#backup-and-restore) · [Safety](#safety) · [Network](#what-uses-the-network) · [Known limits](#known-limits) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Contributors](#contributors) · [Contact](#contact) · [License](#license)
 
 ## Requirements
 
-- A Mac with macOS 26 or later.
+- A Mac with Apple silicon and macOS 26 or later. The build script makes an Apple silicon app only.
 - To build: Xcode with the macOS 26 SDK or later.
 - For the Assistant's free answers: Apple Intelligence turned on. Without it the Assistant uses built-in answers.
+
+## Download
+
+1. Get `Orbit-1.0.0.zip` from the [releases page](https://github.com/kushal211/Orbit/releases) and open it to unpack Orbit.
+2. Drag Orbit to Applications and open it. macOS blocks it the first time, because this version is signed but not notarized by Apple.
+3. Open System Settings, Privacy & Security, scroll down to the message about Orbit and choose Open Anyway. You need to do this once per version.
+
+If you prefer not to allow that, build Orbit yourself as described below.
 
 ## Build
 
@@ -38,6 +46,13 @@ Signing is ad-hoc by default and does not touch your keychain. macOS ties Full D
 
     security find-identity -v -p codesigning
     ORBIT_SIGN_IDENTITY="name from that list" scripts/build-app.sh
+
+To make a zip that opens on other Macs, you need a Developer ID certificate and Apple's notarization. Save the login once; it stays in your keychain:
+
+    xcrun notarytool store-credentials orbit-notary
+    ORBIT_SIGN_IDENTITY="name from that list" scripts/release-app.sh
+
+The script builds and signs the app, sends it to Apple for the check, unpacks the finished zip and checks that copy too. The result is `build/Orbit-<version>.zip`. It publishes nothing.
 
 ## Install
 

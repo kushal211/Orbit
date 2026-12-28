@@ -42,8 +42,14 @@ xattr -cr "$app"
 
 echo "Signing"
 # From the inside out, because the outer signature covers the inner app.
-codesign --force --sign "$identity" --timestamp=none "$menu"
-codesign --force --sign "$identity" --timestamp=none "$app"
+# The hardened runtime is on in every build, so that a test build behaves like a released one. It blocks
+# control of other apps unless the entitlement allows it; Orbit needs that for Finder.
+# ORBIT_TIMESTAMP=1 asks Apple's server for a signed time, which notarization requires.
+stamp="--timestamp=none"
+if [[ "${ORBIT_TIMESTAMP:-}" == 1 ]]; then stamp="--timestamp"; fi
+codesign --force --sign "$identity" --options runtime "$stamp" "$menu"
+codesign --force --sign "$identity" --options runtime "$stamp" \
+  --entitlements "$root/App/Resources/Orbit.entitlements" "$app"
 codesign --verify --deep --strict "$app"
 
 # Replace the previous build only after everything above worked.

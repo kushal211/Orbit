@@ -14,6 +14,7 @@ It deletes files on the user's real Mac, so losing user data is the worst possib
     swift test --package-path App                                     # wiring tests, about 20 s
     ls -d App Packages/* | xargs -P 4 -n 1 swift test -j 3 --package-path   # everything
     scripts/build-app.sh                                              # build/Orbit.app, ad-hoc signed
+    scripts/release-app.sh                                            # notarized build/Orbit-<version>.zip, needs a certificate
 
 Checks for the interface, with sample data. They read nothing private:
 
@@ -79,6 +80,8 @@ It runs the user's own script, chosen in Settings. The script is not part of thi
 - Default signing is ad-hoc. Full Disk Access is tied to the signature, so installed builds need a Developer ID.
 - Which certificate to use is private and stands in `CLAUDE.local.md`. Without that file, build ad-hoc or ask. Ask before you use any other certificate.
 - To install: make sure no scan is running, quit `com.kushal.orbit.app` and `com.kushal.orbit.menu`, wait until both have ended, keep the old app until the new one works, copy with `ditto`, then run `codesign --verify --deep --strict`.
+- Every build has the hardened runtime. Orbit controls Finder only through the entitlement in `App/Resources/Orbit.entitlements`; keep it, or protected items and Empty Trash fail.
+- The notarization login is in the keychain under `orbit-notary`. The user saves it; never ask for the password.
 - macOS asks the menu bar app for nothing extra: its Full Disk Access follows Orbit.
 
 ## Things that have caused bugs
