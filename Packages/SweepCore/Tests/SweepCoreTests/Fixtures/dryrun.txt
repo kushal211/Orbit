@@ -1,0 +1,89 @@
+===== log started Wed Aug 19 01:44:11 IST 2026 → /Users/sam/scripts/scan-me/log/2026-08-19-01-44-11.txt =====
+*** DRY RUN — showing what Clean WOULD do; nothing will change ***
+
+----- SCOPE (WOULD BE CLEANED) -----
+  running as        : sam (uid 501)  [unprivileged]
+  $TARGET_USER      : sam
+  $TARGET_HOME      : /Users/sam
+  $SCOPE            : /Users/sam/Projects/sample-01
+
+  Xcode projects + git hooks   → WOULD BE CLEANED under $SCOPE only: /Users/sam/Projects/sample-01
+  shell rc / LaunchAgents /    → WOULD BE CLEANED in $TARGET_HOME only: /Users/sam
+  login hooks / user crontab
+  sigrpk payload store         → WOULD BE CLEANED for EVERY account listed below:
+        • sam  →  domain 'sigrpk' + /Users/sam/Library/Preferences/sigrpk.plist
+        • root  →  /var/root/Library/Preferences/sigrpk.plist  (domain needs root — will report ⏭)
+  system-wide (all accounts)   → /Library/Launch{Daemons,Agents}, /tmp, /etc/hosts,
+                                 /Applications, profiles, system crontabs, sudoers
+
+  ⚠️  unprivileged run: other accounts' and root's preference domains, system
+      crontabs and sudoers CANNOT be inspected. Those print ⏭, never ✅.
+-------------------------
+
+===== STEP 1/14 — remove malicious LaunchDaemons/Agents (stop respawn FIRST) =====
+
+===== STEP 2/14 — kill live implant processes =====
+  ✅ nothing executing from /tmp
+
+===== STEP 3/14 — delete the sigrpk payload store from EVERY account + root =====
+  --- sam (/Users/sam) ---
+    $ sudo -u 'sam' defaults delete sigrpk 2>/dev/null || true
+    $ rm -f '/Users/sam/Library/Preferences/sigrpk.plist'
+    $ killall -u 'sam' cfprefsd 2>/dev/null || true
+  --- root (/var/root) ---
+    $ sudo -u 'root' defaults delete sigrpk 2>/dev/null || true
+    $ rm -f '/var/root/Library/Preferences/sigrpk.plist'
+    $ killall -u 'root' cfprefsd 2>/dev/null || true
+
+===== STEP 4/14 — re-enable macOS security settings =====
+    $ defaults write /Library/Preferences/com.apple.SoftwareUpdate.plist ConfigDataInstall -bool true
+    $ defaults write /Library/Preferences/com.apple.SoftwareUpdate.plist AllowRapidSecurityResponses -bool true
+    $ defaults write /Library/Preferences/com.apple.SoftwareUpdate.plist AutomaticCheckEnabled -bool true
+    $ defaults write /Library/Preferences/com.apple.SoftwareUpdate.plist CriticalUpdateInstall -bool true
+
+===== STEP 5/14 — remove /tmp droppers =====
+
+===== STEP 6/14 — remove malicious git hooks (signature-matched, scope: /Users/sam/Projects/sample-01) =====
+  ✅ no malicious git hooks
+
+===== STEP 7/14 — clean shell startup files (strip loader lines, in place) =====
+  ✅ shell startup files clean
+
+===== STEP 8/14 — remove malicious cron entries =====
+  ✅ user crontab clean/empty
+
+===== STEP 9/14 — clean /etc/hosts (unblock Apple security hosts) =====
+  ✅ /etc/hosts clean
+
+===== STEP 10/14 — remove malicious login/logout hooks =====
+  ✅ none set
+
+===== STEP 11/14 — remove malicious app bundles (every install location) =====
+  ⚠️  suspicious (NOT removed — verify yourself): /Applications/SampleTool.app
+        → ad-hoc signed AND hidden (LSUIElement) — id 'com.example.SampleTool'
+  ✅ no malicious app bundles found
+  ⚠️  suspicious bundles above were left in place by design — review them.
+  implant container: /Users/sam/Library/G4GF595M49
+        → known implant container name
+    $ rm -rf '/Users/sam/Library/G4GF595M49'
+    $ sudo -u 'sam' defaults delete 'G4GF595M49' 2>/dev/null || true
+    $ rm -f '/Users/sam/Library/Preferences/G4GF595M49.plist'
+
+===== STEP 12/14 — clear Dock pins + rebuild LaunchServices =====
+  ✅ every Dock entry points at a file that exists
+    $ sudo -u 'sam' '/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister' -r -domain local -domain system -domain user >/dev/null 2>&1 || true
+    $ killall -u 'sam' Dock 2>/dev/null || true
+
+===== STEP 13/14 — clean infected project.pbxproj (scope: /Users/sam/Projects/sample-01) =====
+  ✅ 0 infected projects.
+
+===== STEP 14/14 — re-verify =====
+  (dry run — skipping re-scan; run option 1 after a real clean + reboot)
+
+===== NEXT STEPS =====
+1. REBOOT, then run option 1 (Scan). Every line must be ✅. If a daemon / process /
+   pbxproj returns after reboot, hidden persistence remains that this didn't reach.
+2. ⚠️  This implant ran as ROOT and executed attacker-served code on a loop. Removing
+   it does NOT prove nothing else was installed. The only fully trustworthy fix is:
+   back up DATA ONLY, ERASE & REINSTALL macOS, and rotate ALL passwords / SSH keys /
+   API tokens / 2FA from a KNOWN-CLEAN device.

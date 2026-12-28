@@ -1,0 +1,58 @@
+===== log started Wed Jul  1 16:38:15 IST 2026 → /Users/sam/Desktop/scripts/log/2026-07-01-16-38-15.txt =====
+
+============ scan-and-clean-malware ============
+  file-scan scope: /Users/sam
+  1) Scan      read-only whole-system check (no admin)
+  2) Clean     remove implant + clean projects (needs admin)
+  3) Dry-run   preview what Clean would do (no changes)
+  h) Help      full description of each option
+  0) Exit
+================================================
+Select [1/2/3/h/0]:   [selected: 1]
+===== malware scan @ Wed Jul  1 16:38:17 IST 2026 =====
+System user : sam    file-scan scope : /Users/sam
+
+===== [1] Malicious LaunchDaemons/Agents (base64|sh loaders, ANY name) =====
+  ✅ none found
+
+===== [2] Fake Google-named LaunchDaemons/Agents =====
+  ✅ none beyond legit Google updater
+
+===== [3] sigrpk payload store (defaults domain + plist, user & root) =====
+  ✅ no user 'sigrpk' domain
+  ✅ no sigrpk.plist
+
+===== [4] Live implant processes =====
+  ✅ none running
+
+===== [5] XProtect DB lock held (perl flock on XPdb) =====
+  ✅ no XPdb lock holder
+
+===== [6] macOS security mechanisms the implant disables =====
+  ✅ ConfigDataInstall=1
+  ✅ AllowRapidSecurityResponses=1
+
+===== [7] /tmp droppers =====
+  ✅ gone: /tmp/pm
+  ✅ gone: /tmp/dl
+  ✅ gone: /tmp/sialmtpz
+  ✅ no compiled-AppleScript droppers in /tmp
+
+===== [8] Infected Xcode project.pbxproj (scope: /Users/sam) =====
+  ✅ 0 infected
+
+===== [9] Malicious git hooks (scope: /Users/sam) =====
+  ✅ none
+
+===== ✅ CLEAN — nothing detected. =====
+
+============ scan-and-clean-malware ============
+  file-scan scope: /Users/sam
+  1) Scan      read-only whole-system check (no admin)
+  2) Clean     remove implant + clean projects (needs admin)
+  3) Dry-run   preview what Clean would do (no changes)
+  h) Help      full description of each option
+  0) Exit
+================================================
+Select [1/2/3/h/0]:   [selected: 0]
+Bye.

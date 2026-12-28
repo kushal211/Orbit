@@ -1,0 +1,121 @@
+===== log started Fri Nov 20 18:07:49 IST 2026 → /Users/sam/scripts/scan-me/log/2026-11-20-18-07-49.txt =====
+===== malware scan @ Fri Nov 20 18:07:49 IST 2026 =====
+
+----- SCOPE (SCANNED) -----
+  running as        : root (uid 0)  [root — full access]
+  $TARGET_USER      : sam
+  $TARGET_HOME      : /Users/sam
+  $SCOPE            : /Users/sam
+
+  Xcode projects + git hooks   → SCANNED under $SCOPE only: /Users/sam
+  shell rc / LaunchAgents /    → SCANNED in $TARGET_HOME only: /Users/sam
+  login hooks / user crontab
+  sigrpk payload store         → SCANNED for EVERY account listed below:
+        • sam  →  domain 'sigrpk' + /Users/sam/Library/Preferences/sigrpk.plist
+        • root  →  domain 'sigrpk' + /var/root/Library/Preferences/sigrpk.plist
+  system-wide (all accounts)   → /Library/Launch{Daemons,Agents}, /tmp, /etc/hosts,
+                                 /Applications, profiles, system crontabs, sudoers
+-------------------------
+
+===== [1] Malicious LaunchDaemons/Agents (base64|sh loaders, ANY name) =====
+  ✅ none found
+
+===== [2] Fake Google-named LaunchDaemons/Agents =====
+  ✅ none beyond legit Google updater
+
+===== [3] sigrpk payload store — EVERY local account + root =====
+  --- sam (/Users/sam) ---
+  ✅ sam: no 'sigrpk' domain
+  ✅ sam: no sigrpk.plist
+  --- root (/var/root) ---
+  ✅ root: no 'sigrpk' domain
+  ✅ root: no sigrpk.plist
+
+===== [4] Live implant processes =====
+  ✅ none running (by payload signature)
+  ✅ no processes executing from /tmp
+
+===== [5] XProtect DB lock held (perl flock on XPdb) =====
+  ✅ no XPdb lock holder
+
+===== [6] macOS native security settings (must all be ON) =====
+  ✅ SIP enabled
+  ✅ Gatekeeper enabled
+  ✅ Application Firewall on
+  ✅ FileVault on
+  ✅ ConfigDataInstall=1
+  ✅ AllowRapidSecurityResponses=1
+  ✅ AutomaticCheckEnabled=unset (defaults to on)
+  ✅ CriticalUpdateInstall=1
+  ✅ XProtect launch scans enabled
+  ✅ XProtect background scans enabled
+  ✅ XProtect data current (Version: 5372 Installed: 2026-11-11 16:15:29 +0000)
+
+===== [7] /tmp droppers =====
+  ✅ gone: /tmp/pm
+  ✅ gone: /tmp/dl
+  ✅ gone: /tmp/ex
+  ✅ gone: /tmp/sialmtpz
+  ✅ no compiled-AppleScript droppers in /tmp
+  ✅ no .app bundles in /tmp
+
+===== [8] Infected Xcode project.pbxproj (scope: /Users/sam) =====
+  ✅ 0 infected
+
+===== [23] Infected Gradle build scripts — Android preBuild loader (scope: /Users/sam) =====
+  ✅ 0 infected (*.gradle, *.gradle.kts and .bak copies, incl. ~/.pub-cache / Flutter SDK / FVM)
+
+===== [24] Gradle init scripts (run before EVERY Gradle build on this Mac) =====
+  ✅ no loader in Gradle init scripts
+  ✅ Gradle injection guard installed — builds with injected scripts are blocked
+
+===== [9] Malicious git hooks (scope: /Users/sam) =====
+  ✅ none
+
+===== [10] Shell startup files (loaders in ~/.zshrc etc.) =====
+  ✅ no loaders in shell startup files
+
+===== [11] Cron jobs =====
+  ✅ user crontab clean/empty
+  ✅ system crontabs clean
+
+===== [12] Login/Logout hooks (legacy persistence) =====
+  ✅ none set
+
+===== [13] /etc/hosts tampering (null-routed Apple security hosts) =====
+  ✅ /etc/hosts clean
+
+===== [14] Configuration profiles =====
+  ✅ none installed
+
+===== [15] sudoers NOPASSWD entries =====
+  ✅ none
+
+===== [17] EVERY installed app — bundle validation =====
+  validating 59 app bundle(s)…
+  ⚠️  /Applications/SampleTool.app
+        → ad-hoc signed AND hidden (LSUIElement) — id 'com.example.SampleTool'
+  ⚠️  /Users/sam/Library/Caches/ms-playwright/webkit-2388/Playwright.app
+        → ad-hoc signed app in a cache/temp/download location
+  ---- 0 malicious, 2 suspicious, of 59 scanned ----
+
+===== [19] Dock / LaunchServices app hijack =====
+  ✅ no Dock entries in drop locations
+  ✅ no non-Apple bundle registered under an Apple app id
+
+===== [20] Preference domains hiding base64 payloads / C2 config =====
+  ✅ no preference domain hides an encoded payload
+
+===== [21] Implant data containers in ~/Library (harvested browser data) =====
+  ✅ none
+
+===== [22] Google Chrome auto-update (must be ON) =====
+  ✅ all update engine dirs openable by owner (mode 700, no locks/flags/ACLs)
+  ✅ GoogleUpdater installed (159.0.8140.0)
+  ✅ update agent plist present
+  ✅ Google update hosts not blocked in /etc/hosts
+
+===== [18] XProtect service logs (Apple's own scanner) =====
+  ✅ no detections in XProtect logs
+
+===== ✅ CLEAN — nothing detected. =====

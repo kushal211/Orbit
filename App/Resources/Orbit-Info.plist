@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleExecutable</key><string>Orbit</string>
+	<key>CFBundleIconFile</key><string>Orbit</string>
+	<key>CFBundleIdentifier</key><string>com.kushal.orbit.app</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>Orbit</string>
+	<key>CFBundleDisplayName</key><string>Orbit</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>1.0.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleTypeRole</key><string>Viewer</string>
+		<key>CFBundleURLName</key><string>com.kushal.orbit.app.section</string>
+		<key>CFBundleURLSchemes</key><array><string>orbitapp</string></array>
+	</dict></array>
+	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key><string>26.0</string>
+	<key>LSMultipleInstancesProhibited</key><true/>
+	<key>NSHumanReadableCopyright</key><string>Designed and developed by Kushal Panchal
+kushalpanchal.in</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSAppleEventsUsageDescription</key><string>Orbit asks Finder to move protected items to the Trash, and to empty the Trash when you confirm it.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>Orbit looks for duplicates and large files here. Nothing is removed before you review it.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Orbit looks for duplicates and large files here. Nothing is removed before you review it.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Orbit looks for old installers, duplicates and unsafe downloads here. Nothing is removed before you review it.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>Orbit shows what fills this disk when you choose it in Space Lens.</string>
+	<key>NSNetworkVolumesUsageDescription</key><string>Orbit shows what fills this disk when you choose it in Space Lens.</string>
+</dict>
+</plist>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Mac cleaner design preview</title>
+<meta name="claude:search" content="Clickable design mockup of a Mac cleaning and monitoring app, drawn as a macOS desktop. Move between eight sections, run a sample scan on a large ring dial, review each item's connected folders and full paths, clean items, and open a menu bar panel with live tiles. Deep and light looks. Similar in genre to Mac cleanup utilities and system monitors.">
+<style>
+:root{color-scheme:dark;--g:#0e3b43;--btn:#ffd166;--rnd:ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",sans-serif;overflow-x:clip;
+ --win:var(--g);--side:color-mix(in srgb,var(--g) 78%,#000);--ink:#fff;--dim:color-mix(in srgb,#fff 74%,var(--g));--line:rgb(255 255 255/.13);--fill:rgb(255 255 255/.08);--hub:color-mix(in srgb,var(--g) 84%,#fff);
+ background:color-mix(in srgb,var(--g) 55%,#8fb3b5);color:var(--ink);transition:background .5s}
+body.light{color-scheme:light;--win:color-mix(in srgb,var(--g) 7%,#fff);--side:color-mix(in srgb,var(--g) 15%,#fff);--ink:color-mix(in srgb,var(--g) 70%,#000);--dim:color-mix(in srgb,var(--g) 72%,#445);--line:color-mix(in srgb,var(--g) 18%,transparent);--fill:color-mix(in srgb,var(--g) 8%,transparent);--hub:#fff}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+button:focus-visible,input:focus-visible{outline:3px solid #7cc4ff;outline-offset:2px}
+h1,h2,p{margin:0}
+.wall{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+#bar{height:38px;display:flex;align-items:center;gap:18px;padding:0 14px;background:rgb(0 0 0/.34);color:#fff;font-size:14px}
+#bar b{font-weight:650}#bar .sp{flex:1}
+#mb{display:flex;align-items:center;gap:8px;min-height:30px;padding:2px 11px;border-radius:7px;background:rgb(255 255 255/.18)}
+#mb[aria-expanded=true]{background:#fff;color:#123}
+#stage{display:flex;justify-content:center;align-items:flex-start;gap:20px;padding:clamp(12px,3vh,32px) 16px 16px}
+#win{flex:1 1 0;max-width:1020px;height:clamp(560px,calc(100vh - 150px),720px);display:grid;grid-template-columns:204px minmax(0,1fr);border-radius:14px;overflow:hidden;background:var(--win);box-shadow:0 0 0 1px rgb(0 0 0/.35),0 30px 70px rgb(0 0 0/.42);transition:background .5s}
+nav{background:var(--side);padding:16px 10px;display:flex;flex-direction:column;gap:2px;overflow:auto;transition:background .5s}
+.tl{display:flex;gap:8px;padding:0 8px 16px}.tl i{width:12px;height:12px;border-radius:50%}
+nav button{display:flex;align-items:center;gap:11px;padding:8px 10px;min-height:42px;border-radius:9px;color:var(--dim);flex:none}
+nav button:hover{background:var(--fill)}
+nav button[aria-current=page]{background:var(--fill);color:var(--ink);font-weight:600}
+svg.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+main{overflow:auto;padding:26px clamp(16px,3vw,36px);display:flex;flex-direction:column}
+main h1{font:700 27px/1.15 var(--rnd);letter-spacing:-.01em}
+main .sub{color:var(--dim);margin-top:5px;max-width:58ch}
+.body{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(16px,3vw,38px);align-items:center;padding-top:14px}
+.body.solo{grid-template-columns:minmax(0,1fr);justify-items:center}
+.dial{position:relative;width:100%;max-width:340px;aspect-ratio:1;margin:auto}
+.dial svg{width:100%;height:100%;display:block}
+.dial .mid{position:absolute;inset:23%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.mid strong{font:700 clamp(30px,4.6vw,46px)/1 var(--rnd);font-variant-numeric:tabular-nums}
+.mid span{color:var(--dim);font-size:14px;margin-top:5px;line-height:1.25}
+.go{margin-top:13px;background:var(--btn);color:#2b2100;font:650 16px var(--rnd);padding:0 20px;min-height:44px;border-radius:22px;text-align:center;white-space:nowrap}
+.go:hover{filter:brightness(1.07)}.go:disabled{opacity:.45;cursor:default}
+.seg{transition:stroke-dasharray .6s,opacity .2s}
+#hand{transform-origin:160px 160px;animation:spin 1.7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.list{display:flex;flex-direction:column;align-self:center}
+.row{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:13px;align-items:center;width:100%;padding:11px 8px;border-bottom:1px solid var(--line);min-height:60px;border-radius:0}
+.row:last-child{border:0}button.row:hover,label.row:hover{background:var(--fill)}
+.row i{width:12px;height:12px;border-radius:4px}
+.row b{display:block;font-weight:600}.row small{display:block;font-size:13px;color:var(--dim)}
+.row .v{font:600 16px var(--rnd);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:9px;white-space:nowrap}
+.row .v svg{width:14px;height:14px;opacity:.65}
+label.row{cursor:pointer;grid-template-columns:22px minmax(0,1fr) auto;min-height:50px}
+input[type=checkbox]{appearance:none;width:21px;height:21px;margin:0;border-radius:6px;border:1.5px solid var(--dim);display:grid;place-items:center;cursor:pointer}
+input[type=checkbox]:checked{background:var(--btn);border-color:var(--btn)}
+input[type=checkbox]:checked::after{content:"";width:5px;height:10px;border:solid #2b2100;border-width:0 2.4px 2.4px 0;transform:rotate(43deg) translate(-1px,-1px)}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--dim);font-weight:600}.back svg{width:16px}
+.ghost{border:1px solid var(--line);border-radius:20px;padding:0 17px;min-height:42px;font-weight:600}.ghost:hover{background:var(--fill)}
+.note{font-size:13px;color:var(--dim);padding-top:12px}
+.chat{flex:1;display:flex;flex-direction:column;gap:11px;padding-top:20px;max-width:660px}
+.chat p{padding:11px 15px;border-radius:15px;background:var(--fill);max-width:86%}.chat p.me{align-self:flex-end;background:var(--btn);color:#2b2100}
+.asks{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px;padding-top:16px}
+#pan{width:344px;flex:none;border-radius:16px;background:var(--win);box-shadow:0 0 0 1px rgb(0 0 0/.3),0 24px 60px rgb(0 0 0/.45);padding:13px;transition:background .5s}
+#pan[hidden]{display:none}
+.alert{background:#ff7a59;color:#2d0d03;border-radius:12px;padding:11px 13px;margin-bottom:9px}.alert div{display:flex;gap:8px;margin-top:8px}
+.alert button{background:rgb(0 0 0/.13);border-radius:15px;min-height:32px;padding:0 13px;font-weight:600;font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{background:var(--fill);border-radius:12px;padding:10px 12px;height:98px;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.tile[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--btn)}
+.tile span{font-size:13px;color:var(--dim)}.tile b{font:700 20px/1.2 var(--rnd);font-variant-numeric:tabular-nums}.tile small{font-size:13px;color:var(--dim)}
+.tile svg{position:absolute;left:0;bottom:0;width:100%;height:28px}
+.tile em{position:absolute;left:12px;right:12px;bottom:11px;height:6px;border-radius:3px;background:var(--line)}.tile em i{display:block;height:100%;border-radius:3px}
+#det{padding:11px 4px 3px}#det h2{font:650 15px var(--rnd);padding-bottom:3px}
+#det div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:14px;border-bottom:1px solid var(--line)}#det div span:last-child{color:var(--dim);white-space:nowrap}
+.foot{display:flex;justify-content:space-between;align-items:center;padding-top:10px}
+#cap{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:center;padding:4px 16px 18px;color:#fff;font-size:14px;text-shadow:0 1px 3px rgb(0 0 0/.5)}
+#cap .pick{display:flex;background:rgb(0 0 0/.38);border-radius:20px;padding:3px;text-shadow:none}
+#cap .pick button{min-height:36px;padding:0 15px;border-radius:17px}#cap .pick button[aria-pressed=true]{background:#fff;color:#123;font-weight:600}
+.item{border-bottom:1px solid var(--line)}.item:last-child{border:0}.item .row{border:0}.hd{display:flex;align-items:center}.hd .row{flex:1}
+.exp{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;flex:none}.exp:hover,.fi:hover{background:var(--fill)}.exp svg{width:16px;transition:transform .2s}.exp[aria-expanded=true] svg{transform:rotate(90deg)}
+.paths{margin:0 0 10px 18px;padding:4px 0 4px 10px;border-radius:12px;background:var(--fill)}
+.pth{display:grid;grid-template-columns:minmax(0,1fr) auto 40px;align-items:center;gap:8px;min-height:44px}.pth label{display:grid;grid-template-columns:20px 18px minmax(0,1fr);gap:9px;align-items:center;cursor:pointer;padding:7px 0}
+.pth input{width:18px;height:18px}.pth input:checked::after{width:4px;height:8px}.pth svg.ic{width:18px;height:18px;color:var(--dim)}.pth code{font:13px/1.35 -apple-system,BlinkMacSystemFont,Inter,sans-serif;overflow-wrap:anywhere}.pth>span{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fi{width:40px;height:40px;display:grid;place-items:center;border-radius:9px}
+input:indeterminate{background:var(--btn);border-color:var(--btn)}input:indeterminate::after{content:"";width:9px;height:2.4px;background:#2b2100}
+.body.rev{grid-template-columns:minmax(0,.62fr) minmax(0,1.38fr);align-items:start}.body.rev .dial{position:sticky;top:0;max-width:260px}.body.rev .mid{inset:19%}.body.rev .mid strong{font-size:32px}.body.rev .mid span{font-size:13px}.body.rev .go{padding:0 15px;min-height:40px;font-size:14px;margin-top:9px}.body.rev .list{align-self:start}
+#toast{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);background:#fff;color:#123;padding:11px 18px;border-radius:12px;box-shadow:0 10px 34px rgb(0 0 0/.4);z-index:9;max-width:calc(100vw - 32px);overflow-wrap:anywhere;font-size:14px}#toast:empty{display:none}
+#win,#pan{background-image:radial-gradient(120% 90% at 72% -12%,rgb(255 255 255/.17),transparent 62%)}
+#win{box-shadow:inset 0 1px 0 rgb(255 255 255/.28),0 0 0 1px rgb(0 0 0/.4),0 40px 90px rgb(0 0 0/.5)}
+.tile{box-shadow:inset 0 1px 0 rgb(255 255 255/.12)}
+.go{background-image:linear-gradient(#ffe08f,#ffc94a);box-shadow:inset 0 1px 0 rgb(255 255 255/.7),0 6px 16px rgb(0 0 0/.28)}
+.dial svg{filter:drop-shadow(0 14px 22px rgb(0 0 0/.3))}
+@media(max-width:1180px){#pan:not([hidden]){position:absolute;right:12px;top:44px;z-index:5}}
+@media(max-width:760px){#win{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:auto;min-height:620px}.tl{display:none}nav{flex-direction:row;padding:8px;overflow-x:auto}nav button{padding:8px 12px}.body,.body.rev{grid-template-columns:minmax(0,1fr)}.body.rev .dial{position:relative}.dial{max-width:290px}.mid strong{font-size:38px}#bar .h{display:none}#pan:not([hidden]){right:8px;width:min(344px,calc(100vw - 16px))}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg class="wall" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="1090" cy="250" r="150" fill="#fff" opacity=".2"/><path d="M0 560C260 430 470 640 760 540s450-150 680-40v400H0z" fill="#000" opacity=".12"/><path d="M0 700c330-150 560 60 860-30s410-90 580-20v250H0z" fill="#000" opacity=".2"/></svg>
+<div id="bar"><b>Orbit</b><span class="h">File</span><span class="h">View</span><span class="h">Help</span><span class="sp"></span><button id="mb" aria-expanded="false" aria-controls="pan"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5V8M12 12l4-3"/></svg><span id="mbt">CPU 18%</span></button><span id="clk"></span></div>
+<div id="stage">
+<div id="win"><nav aria-label="Sections"><div class="tl"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><div id="nv" style="display:contents"></div></nav><main id="m"></main></div>
+<aside id="pan" aria-label="Menu bar panel" hidden></aside>
+</div>
+<div id="cap"><span>Design preview with sample numbers. “Orbit” is a working name.</span><div class="pick" role="group" aria-label="Look"><button id="lk0" aria-pressed="true">Deep look</button><button id="lk1" aria-pressed="false">Light look</button></div></div>
+<div id="toast" role="status"></div>
+<script>
+{
+const $=i=>document.getElementById(i),C=['#ffd166','#ff7a59','#7fd8be','#7cc4ff','#c9a7ff','#f3a6c0'];
+const ic=p=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`,chev=ic('M9 5l7 7-7 7');
+// group: [name, note, unit, items[[name,value,on]], section to open]
+const S={
+smart:{n:'Smart Care',g:'#0e3b43',i:'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18',s:'One scan across cleanup, protection, speed and apps.',a:'Run all',d:'Your Mac is up to date',G:[['Cleanup','Caches, logs and Xcode data','GB',[['All safe junk',12.4,1]],'junk'],['My Clutter','Exact duplicate files','GB',[['Duplicates',4.1,1]],'clutter'],['Protection','No threats found','threats',[],'guard'],['Performance','Maintenance tasks ready','tasks',[['a',1,1],['b',1,1],['c',1,1]],'perf'],['Applications','Updates available','updates',[['a',1,1],['b',1,1],['c',1,1],['d',1,1],['e',1,1]],'apps']]},
+junk:{n:'Cleanup',g:'#123a5c',i:'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',s:'Caches, logs, developer leftovers and AI tool clutter that is safe to remove.',a:'Clean',d:'moved to Trash',G:[['Caches','Apps rebuild these when needed','GB',[['Google Chrome',3.2,1],['Spotify',2.4,1],['Slack',1.6,1],['Telegram',0.9,1]]],['Xcode','Derived data and old simulators','GB',[['Derived data',2.3,1],['iOS device support',0.8,1]]],['Logs','System and app logs','GB',[['System logs',0.7,1],['App logs',0.5,1]]],['AI tools','Old versions and local models','GB',[['Claude Code old versions',1.1,0],['Ollama model, unused',4.7,0]]]]},
+guard:{n:'Protection',g:'#4a1f3d',i:'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z',s:'Checks startup items, browser extensions and downloads against public malware rules.',a:'Remove',u:'items',d:'removed',G:[['Unwanted software','Adware installer in Downloads','items',[['FreeConverter.pkg',1,1]]],['Privacy traces','Browser and recent file lists','items',[['Safari history',1,0],['Recent files list',1,1]]],['App permissions','Apps with camera or disk access','items',[['Old Recorder, screen access',1,0]]]]},
+perf:{n:'Performance',g:'#5a2c17',i:'M4 15a8 8 0 1116 0M12 15l4-5',s:'Maintenance tasks and the items that start with your Mac.',a:'Run',u:'tasks',d:'completed',G:[['Maintenance','Takes a few minutes','tasks',[['Free up memory',1,1],['Flush DNS cache',1,1],['Rebuild Spotlight index',1,0],['Thin local snapshots',1,1]]],['Login items','Open when you sign in','tasks',[['Turn off Spotify at login',1,0],['Turn off Zoom at login',1,0]]],['Background items','Run without a window','tasks',[['Turn off Old Updater',1,0]]]]},
+apps:{n:'Applications',g:'#174034',i:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.500 13v7M13 16.500h7',s:'Uninstall apps with every file they left behind, and update the rest.',a:'Uninstall',d:'moved to Trash',G:[['Unused apps','Not opened in 6 months','GB',[['GarageBand',1.9,1],['Old Recorder',0.3,1],['Unity Hub',1.4,0]]],['Leftovers','From apps already deleted','GB',[['Figma Beta files',0.6,1],['Sketch files',0.2,1]]],['Large apps','Biggest on this Mac','GB',[['Xcode',11.8,0],['Final Cut Pro',5.6,0]]]]},
+clutter:{n:'My Clutter',g:'#3a2a5e',i:'M8 8h12v12H8zM4 16V4h12',s:'Duplicates, similar photos and large files you may have forgotten.',a:'Remove',d:'moved to Trash',G:[['Duplicates','One copy is always kept','GB',[['Holiday video, 2 copies',2.6,1],['Archive.zip, 3 copies',1.5,1]]],['Similar photos','Best shot kept in each set','GB',[['14 photo sets',0.9,0]]],['Large and old','Not opened in a year','GB',[['Windows.iso',5.4,0],['Screen recording.mov',3.3,0]]]]},
+lens:{n:'Space Lens',g:'#14324f',i:'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',s:'See what fills your disk. Open a folder to look inside.',a:'Move to Trash',d:'moved to Trash',map:1,G:[['Users','Documents, photos and downloads','GB',[['Movies',42,0],['Developer',31,0],['Downloads',18,0],['Pictures',14,0]]],['Applications','86 apps','GB',[['Xcode',11.8,0],['Final Cut Pro',5.6,0],['Everything else',21.6,0]]],['Library','App data shared by all users','GB',[['Developer tools',16,0],['Audio',5,0]]],['System','Managed by macOS','GB',[['macOS',13,0]]]]},
+chat:{n:'Assistant',g:'#4d2437',i:'M4 5h16v11H10l-5 4v-4H4z',s:'Ask in plain words. It always shows you the list before removing anything.'}};
+const L='~/Library/',P={
+'Google Chrome':[[L+'Caches/Google/Chrome/Default/Cache',2.1],[L+'Caches/Google/Chrome/Default/Code Cache',.8],[L+'Application Support/Google/Chrome/Default/GPUCache',.3]],
+'Spotify':[[L+'Application Support/Spotify/PersistentCache/Storage',2.1],[L+'Caches/com.spotify.client',.3]],
+'Slack':[[L+'Application Support/Slack/Cache',1.1],[L+'Application Support/Slack/Service Worker/CacheStorage',.5]],
+'Telegram':[[L+'Caches/ru.keepcoder.Telegram',.9]],
+'Derived data':[[L+'Developer/Xcode/DerivedData/MyApp',1.4],[L+'Developer/Xcode/DerivedData/ModuleCache.noindex',.9]],
+'iOS device support':[[L+'Developer/Xcode/iOS DeviceSupport',.8]],
+'System logs':[['/private/var/log',.4],['/Library/Logs/DiagnosticReports',.3]],
+'App logs':[[L+'Logs',.5]],
+'Claude Code old versions':[['~/.local/share/claude/versions',1.1]],
+'Ollama model, unused':[['~/.ollama/models/blobs',4.7]],
+'FreeConverter.pkg':[['~/Downloads/FreeConverter.pkg']],
+'Safari history':[[L+'Safari/History.db']],
+'Recent files list':[[L+'Application Support/com.apple.sharedfilelist']],
+'Old Recorder, screen access':[['/Applications/Old Recorder.app']],
+'Turn off Spotify at login':[['/Applications/Spotify.app']],
+'Turn off Zoom at login':[['/Applications/zoom.us.app']],
+'Turn off Old Updater':[[L+'LaunchAgents/com.example.oldupdater.plist'],['/Library/Application Support/OldUpdater/updater']],
+'GarageBand':[['/Applications/GarageBand.app',1.1],['/Library/Application Support/GarageBand',.6],[L+'Containers/com.apple.garageband10',.2]],
+'Old Recorder':[['/Applications/Old Recorder.app',.2],[L+'Application Support/Old Recorder',.1],[L+'Preferences/com.example.oldrecorder.plist',0],[L+'LaunchAgents/com.example.oldrecorder.plist',0]],
+'Unity Hub':[['/Applications/Unity Hub.app',.9],[L+'Application Support/UnityHub',.4],[L+'Logs/Unity',.1]],
+'Figma Beta files':[[L+'Application Support/Figma Beta',.5],[L+'Caches/com.figma.DesktopBeta',.1]],
+'Sketch files':[[L+'Application Support/com.bohemiancoding.sketch3',.2]],
+'Xcode':[['/Applications/Xcode.app',11.8]],'Final Cut Pro':[['/Applications/Final Cut Pro.app',5.6]],'Everything else':[['/Applications',21.6]],
+'Holiday video, 2 copies':[['~/Movies/Holiday 2025.mov',1.3],['~/Downloads/Holiday 2025 copy.mov',1.3]],
+'Archive.zip, 3 copies':[['~/Desktop/Archive.zip',.5],['~/Downloads/Archive.zip',.5],['~/Documents/Old/Archive.zip',.5]],
+'14 photo sets':[['~/Pictures/Photos Library.photoslibrary',.9]],
+'Windows.iso':[['~/Downloads/Windows.iso',5.4]],'Screen recording.mov':[['~/Desktop/Screen recording.mov',3.3]],
+'Movies':[['~/Movies/Final Cut Projects',28],['~/Movies/Exports',14]],'Developer':[['~/Developer/ios-app',17],['~/Developer/website/node_modules',9],['~/Developer/archive',5]],
+'Downloads':[['~/Downloads/Installers',7],['~/Downloads/Windows.iso',5.4],['~/Downloads/Other files',5.6]],'Pictures':[['~/Pictures/Photos Library.photoslibrary',14]],
+'Developer tools':[['/Library/Developer',16]],'Audio':[['/Library/Audio',5]],'macOS':[['/System',13]]};
+for(const s of Object.values(S))for(const g of s.G||[])for(const x of g[3])x[3]=(P[x[0]]||[]).map(p=>[p[0],p[1],x[2]]);
+const op={},folder='M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',esc=t=>t.replace(/"/g,'&quot;');let tt;
+const st={smart:'done'},rv={},gone={};let cur='smart',tick;
+const msgs=[[0,'What would you like to sort out?']],asks={'Why is my Mac slow?':'Chrome is using 4.2 GB of memory and Slack is not responding. I can quit Slack and turn off two login items. Nothing changes until you confirm.','Free up 10 GB':'I found 12.4 GB of safe junk. Most of it is caches at 8.1 GB. Open Cleanup to check the list first.','Remove old installers':'There are 3 installers in Downloads, 1.8 GB in total. Shall I show them?'};
+const sum=(g)=>g[3].reduce((t,x)=>t+(x[3].length&&x[3][0][1]!=null?x[3].reduce((a,p)=>a+(p[2]?p[1]:0),0):x[2]?x[1]:0),0),all=g=>g[3].reduce((t,x)=>t+x[1],0),f=(v,u)=>u==='GB'?v.toFixed(1)+' GB':v+' '+(v===1?u.replace(/s$/,''):u);
+const unit=s=>s.u||'GB';
+const total=s=>Math.round(s.G.filter(g=>g[2]===unit(s)).reduce((t,g)=>t+sum(g),0)*10)/10;
+function dial(vals,scan,mid){const T=vals.reduce((a,b)=>a+b,0)||1,gap=vals.length>1?1.3:0;let o=0;
+ const seg=vals.map((v,i)=>{const w=v/T*100,r=`<circle class="seg" cx="160" cy="160" r="132" pathLength="100" fill="none" stroke="${C[i%6]}" stroke-width="30" stroke-dasharray="${Math.max(w-gap,.6)} 100" stroke-dashoffset="${-o}" transform="rotate(-90 160 160)"/>`;o+=w;return r}).join('');
+ return `<div class="dial"><svg viewBox="0 0 320 320" aria-hidden="true"><defs><linearGradient id="lit" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></linearGradient></defs><circle cx="160" cy="160" r="132" fill="none" stroke="var(--line)" stroke-width="30"/>${scan?'':seg}<circle cx="160" cy="160" r="106" fill="var(--hub)"/><circle cx="160" cy="160" r="106" fill="url(#lit)"/><circle cx="160" cy="160" r="98" fill="none" stroke="var(--line)"/>${scan?`<g id="hand"><circle cx="160" cy="160" r="132" pathLength="100" fill="none" stroke="${C[0]}" stroke-width="30" stroke-dasharray="24 100" stroke-linecap="round"/></g>`:''}</svg><div class="mid">${mid}</div></div>`}
+function draw(){const s=S[cur],m=$('m');document.body.style.setProperty('--g',s.g);
+ $('nv').innerHTML=Object.keys(S).map(k=>`<button data-s="${k}" ${k===cur?'aria-current="page"':''}>${ic(S[k].i)}${S[k].n}</button>`).join('');
+ let h=`<h1>${s.n}</h1><p class="sub">${s.s}</p>`;
+ if(cur==='chat')h+=`<div class="chat">${msgs.map(x=>`<p class="${x[0]?'me':''}">${x[1]}</p>`).join('')}<div class="asks">${Object.keys(asks).map(a=>`<button class="ghost" data-ask="${a}">${a}</button>`).join('')}</div></div>`;
+ else{const t=st[cur]||'idle',k=rv[cur];
+ if(t==='idle')h+=`<div class="body solo">${dial([],0,`<strong>${s.map?'460':'Ready'}</strong><span>${s.map?'GB disk to map':'Nothing is removed until you review it'}</span><button class="go" data-do="scan">Scan</button>`)}</div>`;
+ else if(t==='scan')h+=`<div class="body solo">${dial([],1,`<strong>Scanning</strong><span id="wh">${s.G[0][0]}</span>`)}</div>`;
+ else if(t==='gone')h+=`<div class="body solo">${dial([1],0,`<strong>${cur==='smart'?'Done':f(gone[cur],unit(s))}</strong><span>${s.d}</span><button class="go" data-do="undo">Undo</button>`)}</div>`;
+ else{const T=total(s),G=s.map?s.G.map(all).reduce((a,b)=>a+b,0):0,big=s.map&&!T?G:T,vals=k!=null?s.G[k][3].map(x=>x[1]):s.G.map(g=>cur==='smart'?1:all(g));
+ const mid=`<strong>${unit(s)==='GB'?big.toFixed(1):big}</strong><span>${unit(s)==='GB'?(s.map&&!T?'GB on this disk':'GB selected'):unit(s)+' selected'}</span><button class="go" data-do="clean" ${T?'':'disabled'}>${s.a}</button>`;
+ const list=k!=null?`<button class="back" data-do="back">${ic('M15 5l-7 7 7 7')}${s.G[k][0]}</button>`+s.G[k][3].map((x,i)=>{const o=op[x[0]]??(i===0);return `<div class="item"><div class="hd"><label class="row"><input type="checkbox" id="c${i}" data-i="${i}" ${x[2]?'checked':''}><span><b>${x[0]}</b>${x[3].length?`<small>${x[3].length} ${x[3].length>1?'locations':'location'}</small>`:''}</span><span class="v">${unit(s)==='GB'?f(x[1],'GB'):''}<i style="background:${C[i%6]}"></i></span></label>${x[3].length?`<button class="exp" id="e${i}" data-e="${i}" aria-expanded="${o}" aria-label="Show folders for ${esc(x[0])}">${chev}</button>`:''}</div>${o&&x[3].length?`<div class="paths">${x[3].map((q,j)=>`<div class="pth"><label><input type="checkbox" id="p${i}-${j}" data-p="${i}-${j}" ${q[2]?'checked':''}>${ic(folder)}<code>${q[0]}</code></label><span>${q[1]==null?'':q[1]?f(q[1],'GB'):'4 KB'}</span><button class="fi" data-f="${esc(q[0])}" aria-label="Show in Finder" title="Show in Finder">${ic('M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5')}</button></div>`).join('')}</div>`:''}</div>`}).join('')
+ :s.G.map((g,i)=>`<button class="row" data-g="${i}"><i style="background:${C[i%6]}"></i><span><b>${g[0]}</b><small>${g[1]}</small></span><span class="v">${f(g[4]?sum(g):all(g),g[2])}${chev}</span></button>`).join('');
+ h+=`<div class="body ${k!=null?'rev':''}">${dial(vals,0,mid)}<div class="list">${list}</div></div>`}}
+ m.innerHTML=h;const R=rv[cur];if(R!=null&&st[cur]==='done')S[cur].G[R][3].forEach((x,i)=>{const n=x[3].filter(q=>q[2]).length,c=$('c'+i);if(c&&n&&n<x[3].length)c.indeterminate=true})}
+$('nv').onclick=e=>{const b=e.target.closest('[data-s]');if(b){cur=b.dataset.s;clearInterval(tick);if(st[cur]==='scan')st[cur]='idle';draw();$('m').scrollTop=0}};
+$('m').onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=S[cur],d=b.dataset;
+ if(d.f){$('toast').textContent='In the real app this opens in Finder: '+d.f;clearTimeout(tt);tt=setTimeout(()=>$('toast').textContent='',3200);return}
+ if(d.e){const x=s.G[rv[cur]][3][d.e];op[x[0]]=b.getAttribute('aria-expanded')!=='true';draw();return $('e'+d.e).focus()}
+ if(d.ask){msgs.push([1,d.ask],[0,asks[d.ask]]);return draw()}
+ if(d.g){const g=s.G[d.g];if(g[4]){cur=g[4];st[cur]=st[cur]==='gone'?'gone':'done'}else rv[cur]=+d.g;return draw()}
+ if(d.do==='back')rv[cur]=null;
+ if(d.do==='undo')st[cur]='done';
+ if(d.do==='clean'){gone[cur]=total(s);rv[cur]=null;st[cur]='gone'}
+ if(d.do==='scan'){const me=cur;let n=0;st[me]='scan';draw();clearInterval(tick);tick=setInterval(()=>{n++;if(n>=s.G.length){clearInterval(tick);st[me]='done';draw()}else $('wh').textContent=s.G[n][0]},650);return}
+ draw()};
+$('m').onchange=e=>{const t=e.target,d=t.dataset,G=S[cur].G[rv[cur]][3],v=t.checked?1:0;if(d.p){const [a,b]=d.p.split('-');G[a][3][b][2]=v;G[a][2]=G[a][3].every(q=>q[2])?1:0}else if(d.i!=null){G[d.i][2]=v;G[d.i][3].forEach(q=>q[2]=v)}else return;const id=t.id;draw();$(id).focus()};
+// menu bar panel
+const H={cpu:Array.from({length:30},(_,i)=>18+Math.sin(i/2)*7+(i*7%5)),net:Array.from({length:30},(_,i)=>30+Math.sin(i/3)*18+(i*11%9))};let sel='mem',al=1;
+const spark=(a,c,mx)=>`<svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 28${a.map((v,i)=>`L${(i/29*100).toFixed(1)} ${(27-v/mx*24).toFixed(1)}`).join('')}L100 28z" fill="${c}" opacity=".75"/></svg>`,bar=(p,c)=>`<em><i style="width:${p}%;background:${c}"></i></em>`;
+const D={guard:['Protection',[['Last check','Today, 9:10'],['Real-time watch','On'],['Threats','None']]],disk:['Storage',[['Free','232 GB'],['Safe to clean','12.4 GB'],['Trash','1.3 GB']]],mem:['Using the most memory',[['Google Chrome','4.2 GB'],['Xcode','2.8 GB'],['Slack','1.1 GB']]],bat:['Battery',[['Health','94%'],['Cycles','212'],['Temperature','31 °C']]],cpu:['Using the most CPU',[['Xcode','9%'],['WindowServer','4%'],['Google Chrome','3%']]],net:['Network',[['Wi-Fi','Home'],['Upload','6 Mbps'],['Speed test','Run']]],dev:['Connected devices',[['Headphones','18%'],['Magic Mouse','64%'],['Backup SSD','Eject']]],up:['App updates',[['Slack','Update'],['Figma','Update'],['3 more','Show']]]};
+function pan(){const c=Math.round(H.cpu[29]),n=Math.round(H.net[29]);$('mbt').textContent='CPU '+c+'%';if($('pan').hidden)return;
+ const T=[['guard','Protection','Protected','Checked today',''],['disk','Storage','232 GB free','',bar(50,C[3])],['mem','Memory','12.6 of 18 GB','',bar(70,C[0])],['bat','Battery','82%','4 h 10 min left',''],['cpu','CPU',c+'%','',spark(H.cpu,C[1],60)],['net','Network',n+' Mbps','',spark(H.net,C[2],80)],['dev','Devices','3 connected','Headphones low',''],['up','Updates','5 apps','Ready to install','']];
+ const fo=document.activeElement?.dataset?.t;
+ $('pan').innerHTML=(al?`<div class="alert"><b>Slack is not responding</b><div><button data-x="1">Force quit</button><button data-x="1">Ignore</button></div></div>`:'')+`<div class="tiles">${T.map(t=>`<button class="tile" data-t="${t[0]}" aria-pressed="${t[0]===sel}"><span>${t[1]}</span><b>${t[2]}</b>${t[3]?`<small>${t[3]}</small>`:''}${t[4]}</button>`).join('')}</div><div id="det"><h2>${D[sel][0]}</h2>${D[sel][1].map(r=>`<div><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div><div class="foot"><button class="ghost" data-o="1">Open Orbit</button><span class="note" style="padding:0">Memory pressure normal</span></div>`;
+ if(fo)$('pan').querySelector(`[data-t=${fo}]`)?.focus()}
+function show(v){$('pan').hidden=!v;$('mb').setAttribute('aria-expanded',v);pan()}
+$('mb').onclick=()=>show($('pan').hidden);
+$('pan').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.t)sel=b.dataset.t;if(b.dataset.x)al=0;if(b.dataset.o){cur='smart';draw();if(innerWidth<1181)return show(false)}pan()};
+[0,1].forEach(i=>$('lk'+i).onclick=()=>{document.body.classList.toggle('light',!!i);[0,1].forEach(j=>$('lk'+j).setAttribute('aria-pressed',i===j))});
+const clock=()=>$('clk').textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+clock();draw();show(innerWidth>1180);
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>{H.cpu.push(Math.max(6,Math.min(52,H.cpu[29]+(Math.random()-.5)*12)));H.cpu.shift();H.net.push(Math.max(5,Math.min(76,H.net[29]+(Math.random()-.5)*20)));H.net.shift();if(!$('pan').matches(':active'))pan();clock()},2000);
+}
+</script>
+</body>
+</html>
